@@ -2403,6 +2403,14 @@ function stopNotify() {
   ScriptApp.getProjectTriggers().forEach(function(t){ const h = t.getHandlerFunction(); if (h === 'ibNotify' || h === 'ibNotifyKR') ScriptApp.deleteTrigger(t); });
   Logger.log('알림 예약을 해제했습니다.');
 }
+// ntfy 계정·한도 확인 (편집기에서 실행 → 로그에 basis가 user면 토큰 적용 OK, ip면 토큰 없음/오류)
+function ntfyCheck() {
+  const tok = PropertiesService.getScriptProperties().getProperty('NTFY_TOKEN');
+  const r = UrlFetchApp.fetch('https://ntfy.sh/v1/account', { muteHttpExceptions:true, headers: tok ? {'Authorization':'Bearer ' + tok.trim()} : {} });
+  Logger.log((tok ? '토큰 있음' : '토큰 없음') + ' · HTTP ' + r.getResponseCode());
+  try { const j = JSON.parse(r.getContentText()); Logger.log('기준(basis): ' + (j.limits && j.limits.basis) + ' · 하루 메시지 한도: ' + (j.limits && j.limits.messages) + ' · 오늘 사용: ' + (j.stats && j.stats.messages)); }
+  catch (e) { Logger.log(r.getContentText().slice(0, 300)); }
+}
 function ibNotify() { return ibNotify_('us', false); }
 function ibNotifyKR() { return ibNotify_('kr', false); }
 
@@ -2415,13 +2423,28 @@ function ibNotify_(mkt, force) {
   const msg = ibBuildMessage_(st, mkt);
   if (!msg) return '해당 시장 종목 없음';
   const out = [];
+  let ntfyOk = false;
   if (st.ntfy) {
-    const r = UrlFetchApp.fetch('https://ntfy.sh/', {
-      method:'post', contentType:'application/json', muteHttpExceptions:true,
+    // ntfy.sh는 로그인 없는 요청을 IP 기준으로 제한 → Apps Script(구글 공용 IP)는 429가 잦음.
+    // 스크립트 속성 NTFY_TOKEN(ntfy.sh 무료 계정의 액세스 토큰 tk_...)이 있으면 내 계정 기준으로 제한됨.
+    const tok = PropertiesService.getScriptProperties().getProperty('NTFY_TOKEN');
+    const opt = { method:'post', contentType:'application/json', muteHttpExceptions:true,
       payload: JSON.stringify({ topic: st.ntfy, title: msg.title, message: msg.body, click: (st.app || '') + '#todo',
-                                tags: [KR_FLAG_(mkt)], priority: 4 })
-    });
-    out.push('ntfy ' + r.getResponseCode());
+                                tags: [KR_FLAG_(mkt)], priority: 4 }) };
+    if (tok) opt.headers = { 'Authorization': 'Bearer ' + tok.trim() };
+    let code = 0;
+    for (let i = 0; i < 3; i++) {
+      code = UrlFetchApp.fetch('https://ntfy.sh/', opt).getResponseCode();
+      if (code !== 429) break;
+      Utilities.sleep(4000 * (i + 1));
+    }
+    ntfyOk = code === 200;
+    out.push('ntfy ' + code + (tok ? '' : (code === 429 ? ' (토큰 없음: 스크립트 속성 NTFY_TOKEN을 넣어주세요)' : '')));
+  }
+  // 푸시가 실패하면 메일로라도 보냄
+  if (st.ntfy && !ntfyOk && !st.email) {
+    MailApp.sendEmail(Session.getEffectiveUser().getEmail(), msg.title + ' (푸시 실패로 메일 발송)', msg.body + NL_() + NL_() + (st.app || ''));
+    out.push('푸시 실패 → 메일로 대신 발송');
   }
   if (st.email) {
     MailApp.sendEmail(Session.getEffectiveUser().getEmail(), msg.title, msg.body + NL_() + NL_() + (st.app || ''));
