@@ -1606,11 +1606,11 @@ function renderTodo(){
   el.innerHTML=h;
 }
 
-// ── 21시 알림: 앱 상태를 GAS에 보내 두면, GAS가 21시에 최신 종가로 주문을 계산해 푸시(ntfy)/메일 발송 ──
-function notifyOn(){return !!(S.notifyTg||(S.ntfy||'').trim()||S.notifyEmail);}
+// ── 메일 알림: 앱 상태를 GAS에 보내 두면, GAS가 평일 21시(미국장)·15시(국내장)에 최신 종가로 주문을 계산해 메일 발송 ──
+function notifyOn(){return !!S.notifyEmail;}
 function notifyState(){
   var cut=addDays(localISO(new Date()),-10);
-  return{v:2,app:appUrl(),ntfy:(S.ntfy||'').trim(),email:!!S.notifyEmail,tg:!!S.notifyTg,brokerIB:brokerIB(),brokerSG:brokerSG(),brokerKrIB:brokerOf('ib','kr'),brokerKrSG:brokerOf('sg','kr'),fx:S.fx,
+  return{v:2,app:appUrl(),email:!!S.notifyEmail,brokerIB:brokerIB(),brokerSG:brokerSG(),brokerKrIB:brokerOf('ib','kr'),brokerKrSG:brokerOf('sg','kr'),fx:S.fx,
     ib:{seed:S.totalSeed,krSeed:+S.krSeed||0,krTarget:+S.krTarget||S.targetPct,split:S.splitCount,target:S.targetPct,tickers:getTickers().filter(function(t){return!isPlaceholder(t);}).map(function(t){var x=getTk(t);return{t:t,avg:x.avgPrice||0,round:x.round||1,qty:x.qty||0};})},
     ibPend:getLogs().filter(function(l){return l.status==='pending'&&(l.session||l.date)>=cut;}).map(function(l){return{s:l.session||l.date,t:l.ticker,type:l.type,sub:l.subtype,lp:l.locPrice,q:l.ordQty,r:l.round};}),
     sg:{seed:SG.seed,krSeed:+SG.krSeed||0,tickers:sgTickers(),w1:SG.w1,w2:SG.w2,sell1:SG.sell1,sell2:SG.sell2,recov:SG.recov,cfg:SG.cfg,pos:SG.pos},
@@ -1641,15 +1641,10 @@ async function testNotify(){
   try{await gasPost({action:'ibSync',state:notifyState()});var j=await gasPost({action:'ibNotifyTest'});alert('📨 테스트 발송: '+j.sent);}
   catch(e){alert('❌ 테스트 발송 실패\n'+e.message+'\n\nGAS를 최신 코드로 바꾸고 재배포한 뒤, 편집기에서 setupNotify를 한 번 실행(권한 허용)했는지 확인해주세요.');}
 }
-function genTopic(){
-  var a=new Uint8Array(8);crypto.getRandomValues(a);
-  document.getElementById('ntfyTopic').value='jf-'+[].map.call(a,function(x){return ('0'+x.toString(16)).slice(-2);}).join('');
-}
 function saveNotifyCfg(silent){
-  var t=document.getElementById('ntfyTopic'),m=document.getElementById('ntfyMail'),g=document.getElementById('ntfyTg');
-  if(t)S.ntfy=t.value.trim();
+  var m=document.getElementById('ntfyMail');
   if(m)S.notifyEmail=m.checked;
-  if(g)S.notifyTg=g.checked;
+  delete S.ntfy;delete S.notifyTg;
   saveS();
   if(!silent)syncNotify(true);
 }
@@ -1658,24 +1653,15 @@ function notifyHtml(){
   var st=!notifyOn()?'<span class="st-no">꺼짐</span>'
     :!S.notifySync?'<span class="st-no">아직 저장 안 됨</span>'
     :S.notifyTrig?'<span class="st-ok">✅ 켜짐 · 평일 21시'+(mktHas('kr')?' + 15시':'')+' · 마지막 동기화 '+(last.getMonth()+1)+'/'+last.getDate()+' '+last.getHours()+':'+String(last.getMinutes()).padStart(2,'0')+'</span>'
-    :'<span class="st-no">⚠️ 21시 예약 없음 — 아래 ③(setupNotify 실행)을 해주세요</span>';
-  return '<div class="card" style="margin-bottom:12px;border-color:rgba(245,158,11,.35);"><div class="sec-t">🔔 휴대폰 알림 (🇺🇸 21시 · 🇰🇷 15시)</div>'
+    :'<span class="st-no">⚠️ 예약 없음 — Apps Script 편집기에서 setupNotify 를 한 번 실행해주세요</span>';
+  return '<div class="card" style="margin-bottom:12px;border-color:rgba(245,158,11,.35);"><div class="sec-t">📧 메일 알림 (🇺🇸 21시 · 🇰🇷 15시)</div>'
     +'<div style="margin-bottom:8px;">'+st+'</div>'
-    +'<label class="chk"><input type="checkbox" id="ntfyTg" '+(S.notifyTg?'checked':'')+'> <b>텔레그램</b>으로 받기 (추천)</label>'
-    +'<label class="chk"><input type="checkbox" id="ntfyMail" '+(S.notifyEmail?'checked':'')+'> Gmail로도 받기 (GAS 계정 메일)</label>'
+    +'<label class="chk"><input type="checkbox" id="ntfyMail" '+(S.notifyEmail?'checked':'')+'> 오늘 할 일·주문을 Gmail로 받기 (Apps Script 계정 메일)</label>'
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin:6px 0 10px;">'
     +'<button class="btn btn-gray btn-sm" onclick="testNotify()">📨 지금 테스트 발송</button>'
     +'<button class="btn btn-blue btn-sm" onclick="saveNotifyCfg()">💾 알림 정보 저장</button></div>'
-    +'<details><summary style="cursor:pointer;font-size:11px;color:var(--cyan);font-weight:700;">텔레그램 처음 설정하는 방법</summary><div class="help" style="margin-top:8px;"><ol>'
-    +'<li>텔레그램 앱에서 <b>@BotFather</b> 검색 → <code>/newbot</code> → 봇 이름 정하기 → 받은 <b>토큰</b> 복사 (채팅 등 다른 곳에 붙여넣지 마세요)</li>'
-    +'<li>Apps Script → ⚙️ 프로젝트 설정 → 스크립트 속성 → <code>TELEGRAM_TOKEN</code> = 토큰 저장</li>'
-    +'<li>텔레그램에서 방금 만든 <b>내 봇</b>을 열고 아무 말이나 보내기 (예: 안녕)</li>'
-    +'<li>Apps Script 편집기에서 <code>telegramSetup</code> ▶ 실행 → 봇이 "연결 완료" 메시지를 보냄</li>'
-    +'<li>이 화면에서 <b>텔레그램으로 받기</b> 체크 → <b>💾 알림 정보 저장</b> → <b>📨 테스트 발송</b></li>'
-    +'</ol>앱에서 확정·저장할 때마다 보유·주문 상태가 자동으로 GAS에 동기화됩니다. 알림은 발송 시각의 자동판정을 가정해 계산하므로, 실제 주문 전에 앱에서 ① 확정 후 금액을 한 번 더 확인하세요. 푸시가 실패하면 Gmail로 대신 보냅니다.</div></details>'
-    +'<details style="margin-top:6px;"><summary style="cursor:pointer;font-size:10px;color:var(--dim);">ntfy (비추천 — 구글 공용 IP 제한으로 자주 실패)</summary>'
-    +'<div style="display:flex;gap:6px;margin:6px 0;"><input type="text" id="ntfyTopic" value="'+esc(S.ntfy||'')+'" placeholder="비워두면 사용 안 함">'
-    +'<button class="btn btn-gray btn-sm" style="white-space:nowrap;" onclick="genTopic()">🎲 생성</button></div></details>'
+    +'<div class="help">평일 밤 9시(9시~9시 15분)에 미국장 주문이, 국내 종목이 있으면 오후 3시 전후(2:45~3:15)에 국내장 주문이 메일로 옵니다. 휴대폰 Gmail 앱 알림을 켜두면 바로 확인할 수 있고, 메일 끝 링크를 누르면 이 앱의 할 일 탭이 열립니다.<br>'
+    +'앱에서 확정·저장할 때마다 상태가 자동으로 동기화됩니다. 메일은 발송 시각의 자동판정을 가정해 계산하므로, 실제 주문 전에 앱에서 ① 확정 후 금액을 한 번 더 확인하세요.</div>'
     +'</div>';
 }
 
