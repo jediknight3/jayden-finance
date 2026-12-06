@@ -2314,8 +2314,56 @@ function doGet(e) {
     if (action === 'delete') return handleDelete(sheet, p.id || p.key);
     if (action === 'bulkInit') return handleBulkInit(sheet, JSON.parse(p.data));
     if (action === 'ai') return handleAI(p.prompt || '');  // GAS가 자동 디코딩
+    if (action === 'quote') return handleQuote(p.symbols || '');  // 무한매수 앱 시세
     return readAll(sheet);
   } catch(err) { return resp({ ok:false, error:err.message }); }
+}
+
+// ── 시세 조회 (Yahoo Finance) : 무한매수 매매노트 앱용 ──
+// ?action=quote&symbols=SOXL,TQQQ,KRW=X
+// 확정된 일봉 종가만 반환 (장중인 당일 봉은 제외), 5분 캐시
+function handleQuote(symbols) {
+  const list = String(symbols).split(',').map(function(s){ return s.trim().toUpperCase(); }).filter(String).slice(0, 12);
+  if (!list.length) return resp({ok:false, error:'symbols 파라미터가 비어있습니다.'});
+  const cache = CacheService.getScriptCache();
+  const out = {};
+  const need = [];
+  list.forEach(function(s){
+    const c = cache.get('q_' + s);
+    if (c) out[s] = JSON.parse(c); else need.push(s);
+  });
+  if (need.length) {
+    const reqs = need.map(function(s){
+      return { url: 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?range=1mo&interval=1d',
+               headers: {'User-Agent': 'Mozilla/5.0'}, muteHttpExceptions: true };
+    });
+    const res = UrlFetchApp.fetchAll(reqs);
+    const nowSec = Math.floor(Date.now() / 1000);
+    need.forEach(function(s, i){
+      try {
+        const j = JSON.parse(res[i].getContentText());
+        const r = j.chart && j.chart.result && j.chart.result[0];
+        if (!r) throw new Error((j.chart && j.chart.error && j.chart.error.description) || '데이터 없음');
+        const m = r.meta, tz = m.exchangeTimezoneName || 'America/New_York';
+        const reg = (m.currentTradingPeriod && m.currentTradingPeriod.regular) || {};
+        const inSession = reg.start && nowSec >= reg.start && nowSec < reg.end;
+        const sessionDate = reg.start ? Utilities.formatDate(new Date(reg.start * 1000), tz, 'yyyy-MM-dd') : '';
+        const ts = r.timestamp || [], cl = (r.indicators.quote[0] || {}).close || [];
+        const closes = [];
+        for (let k = 0; k < ts.length; k++) {
+          if (cl[k] == null) continue;
+          const d = Utilities.formatDate(new Date(ts[k] * 1000), tz, 'yyyy-MM-dd');
+          if (d === sessionDate && (inSession || nowSec < reg.start)) continue;  // 진행중/미시작 봉 제외
+          closes.push({d: d, c: Math.round(cl[k] * 10000) / 10000});
+        }
+        const o = { ok:true, price: m.regularMarketPrice, time: m.regularMarketTime, currency: m.currency,
+                    marketOpen: !!inSession, sessionDate: sessionDate, closes: closes };
+        out[s] = o;
+        cache.put('q_' + s, JSON.stringify(o), 300);
+      } catch (err) { out[s] = { ok:false, error: err.message }; }
+    });
+  }
+  return resp({ok:true, data:out, at: Date.now()});
 }
 
 function handleAI(prompt) {

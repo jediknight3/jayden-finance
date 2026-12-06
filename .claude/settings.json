@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(gh api -X PUT repos/jediknight3/jayden-finance/pulls/*/merge*)"
+    ]
+  }
+}
