@@ -35,7 +35,7 @@ body{font-family:'Noto Sans KR',sans-serif;background:var(--bg);color:var(--txt)
 .chip{background:var(--sf2);border:1px solid var(--bd);border-radius:8px;padding:5px 12px;font-size:12px;font-family:'JetBrains Mono';color:var(--cyan);white-space:nowrap;}
 
 .tabs{display:flex;gap:3px;background:var(--sf);border-radius:10px;padding:4px;margin-bottom:18px;border:1px solid var(--bd);}
-.tab{flex:1;padding:8px 2px;border:none;background:transparent;color:var(--dim);font-family:'Noto Sans KR',sans-serif;font-size:11px;border-radius:7px;cursor:pointer;font-weight:500;transition:background .2s,color .2s;position:relative;}
+.tab{flex:1;padding:8px 2px;border:none;background:transparent;color:var(--dim);font-family:'Noto Sans KR',sans-serif;font-size:11px;border-radius:7px;cursor:pointer;font-weight:500;white-space:nowrap;transition:background .2s,color .2s;position:relative;}
 .tab.on{background:var(--blue);color:#fff;}
 .tab .bdg{position:absolute;top:3px;right:4px;background:var(--orange);color:#fff;font-size:9px;font-weight:700;border-radius:8px;padding:1px 5px;line-height:1.4;}
 
@@ -188,6 +188,33 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .help ol{padding-left:18px;}
 .help code{font-family:'JetBrains Mono';background:var(--sf2);padding:1px 5px;border-radius:4px;color:var(--cyan);}
 .sec-t{font-size:12px;font-weight:700;color:var(--cyan);margin-bottom:10px;}
+/* 오늘 할 일 */
+.td-hd{background:linear-gradient(135deg,rgba(37,99,235,.18),rgba(139,92,246,.14));border:1px solid rgba(96,165,250,.3);border-radius:14px;padding:14px 16px;margin-bottom:12px;}
+.td-hd h2{font-size:15px;font-weight:700;margin-bottom:4px;}
+.td-hd .sub{font-size:11px;color:var(--dim);line-height:1.7;}
+.td-hd .sub b{color:var(--txt);font-family:'JetBrains Mono';}
+.td-prog{height:6px;background:var(--bd);border-radius:3px;overflow:hidden;margin-top:10px;}
+.td-prog div{height:100%;background:var(--green);transition:width .3s;}
+.step{background:var(--sf);border:1px solid var(--bd);border-radius:14px;margin-bottom:12px;overflow:hidden;}
+.step.done{border-color:rgba(16,185,129,.4);}
+.step-hd{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--bd);}
+.step-no{width:24px;height:24px;border-radius:50%;background:var(--sf2);border:1px solid var(--bd);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0;}
+.step.done .step-no{background:var(--green);border-color:var(--green);color:#fff;}
+.step-t{flex:1;font-size:13px;font-weight:700;}
+.step-t small{display:block;font-size:10px;color:var(--dim);font-weight:400;margin-top:2px;}
+.step-bd{padding:12px 16px;display:flex;flex-direction:column;gap:8px;font-size:12px;}
+.od-tk{font-family:'JetBrains Mono';font-weight:700;font-size:12px;margin-top:2px;}
+.od{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;background:var(--sf2);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;}
+.od .tg{font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;white-space:nowrap;}
+.od .tg.b{background:rgba(37,99,235,.18);color:#60a5fa;}
+.od .tg.s{background:rgba(16,185,129,.18);color:var(--green);}
+.od .nm{font-size:11px;color:var(--dim);}
+.od .px{font-family:'JetBrains Mono';font-weight:700;font-size:13px;text-align:right;white-space:nowrap;}
+.od .px small{display:block;font-size:10px;color:var(--dim);font-weight:400;}
+.chk{display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;padding:6px 0;}
+.chk input{width:18px;height:18px;accent-color:var(--green);}
+.st-ok{color:var(--green);font-size:11px;font-weight:600;}
+.st-no{color:var(--orange);font-size:11px;font-weight:600;}
 </style>
 </head>
 <body>
@@ -207,15 +234,19 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 
 <!-- 탭 -->
 <div class="tabs">
-  <button class="tab on"  onclick="goTab('today',this)">📊 오늘 주문</button>
-  <button class="tab"     onclick="goTab('confirm',this)" id="tabConfirm">✅ 체결확인</button>
+  <button class="tab on"  onclick="goTab('todo',this)" id="tabTodo">🕘 할 일</button>
+  <button class="tab"     onclick="goTab('today',this)">📊 무한</button>
+  <button class="tab"     onclick="goTab('confirm',this)" id="tabConfirm">✅ 체결</button>
   <button class="tab"     onclick="goTab('sigma',this)">📉 시그마</button>
   <button class="tab"     onclick="goTab('settings',this)">⚙️ 설정</button>
-  <button class="tab"     onclick="goTab('log',this)">📋 매매일지</button>
+  <button class="tab"     onclick="goTab('log',this)">📋 일지</button>
 </div>
 
+<!-- ⓪ 오늘 밤 할 일 (매일 21시 체크리스트) -->
+<div class="panel on" id="panel-todo"><div id="todoArea"><div class="empty">불러오는 중…</div></div></div>
+
 <!-- ① 오늘 주문 -->
-<div class="panel on" id="panel-today">
+<div class="panel" id="panel-today">
   <div style="background:rgba(249,115,22,.08);border:1px solid rgba(249,115,22,.2);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:12px;color:var(--orange);">
     🌙 매일 밤 <b>LOC 매수 + LOC 매도</b> 2가지 주문을 모두 걸어두세요 → <b>주문예정</b>으로 저장<br>
     <span style="color:var(--dim);font-size:11px;">종가는 실제 시세로 자동 입력됩니다. 직접 고쳐도 됩니다.</span>
@@ -490,6 +521,7 @@ async function fetchQuotes(manual){
   renderToday();
   if(document.getElementById('panel-confirm').classList.contains('on'))renderConfirm();
   if(document.getElementById('panel-sigma').classList.contains('on'))renderSigma();
+  renderTodo();
 }
 function applyFx(q){
   if(!q||!q.ok||!q.price)return;
@@ -527,7 +559,7 @@ window.addEventListener('load',function(){
   document.getElementById('gasUrl').value=gasUrl();
   if(Q.at)setLive('',liveSummary()+' (저장됨)');
   updHdTickers();
-  renderTkS();renderToday();renderLog();renderSum();updBadge();
+  renderTkS();renderToday();renderLog();renderSum();updBadge();renderTodo();
   fetchQuotes(false);
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
 });
@@ -553,6 +585,12 @@ function goTab(name,btn){
   if(name==='today'){renderToday();}
   if(name==='confirm'){renderConfirm();}
   if(name==='sigma'){renderSigma();}
+  if(name==='todo'){renderTodo();}
+  window.scrollTo(0,0);
+}
+function goTabName(name){
+  var b=[].slice.call(document.querySelectorAll('.tab')).filter(function(x){return (x.getAttribute('onclick')||'').indexOf("'"+name+"'")>=0;})[0];
+  if(b)goTab(name,b);
 }
 
 function updBadge(){
@@ -808,43 +846,52 @@ function saveToday(){
 function closeDup(){document.getElementById('dupBg').classList.remove('on');}
 function confirmDup(){closeDup();if(_pend)doSavePending(_pend.date,_pend.memo,true);_pend=null;}
 
-function doSavePending(date,memo,ow){
-  var logs=getLogs();
-  if(ow)logs=logs.filter(function(l){return l.date!==date;});
-  var tks=getTickers();
-  var saved=0,fx=getFX(),krw=rndKRW(),usd=krw/fx,base=Date.now();
-  var session=nextSessionET(new Date());
-
+// 오늘 밤 무한매수 주문 목록 (무한매수 탭 입력값 기준) — 저장·할 일 화면 공통
+function ibPlan(){
+  var tks=getTickers(),fx=getFX(),usd=rndKRW()/fx,out=[];
   for(var i=0;i<tks.length;i++){
     var tk=tks[i];
     var ce=document.getElementById('cur_'+i),ae=document.getElementById('avg_'+i),qe=document.getElementById('qty_'+i);
-    if(!ce)continue;
+    if(!ce||isPlaceholder(tk))continue;
     var cur=parseFloat(ce.value)||0,avg=parseFloat(ae?ae.value:0)||0,qty=parseFloat(qe?qe.value:0)||0;
-    if(cur===0)continue;
-    var ts=getTk(tk);
-    ts.avgPrice=avg;ts.qty=qty;
-    var above=cur>avg&&avg>0;
-    var sellT=sellTarget(avg);
-    var big=bigLimit(cur,sellT);
-    var common={date:date,session:session,ticker:tk,round:ts.round||1,status:'pending',filledPrice:0,filledQty:0,
-      curPrice:cur,avgPrice:avg,sellTarget:sellT,qty:qty,memo:memo};
-
-    if(above){
-      var hq=wholeQty(usd/2,cur);
-      logs.unshift(Object.assign({id:base+i*10,type:'buy',subtype:'작은수',locPrice:avg,ordQty:hq},common));
-      logs.unshift(Object.assign({id:base+i*10+1,type:'buy',subtype:'큰수',locPrice:big.safe,ordQty:hq},common));
-    }else{
-      var sq=wholeQty(usd,cur);
-      logs.unshift(Object.assign({id:base+i*10,type:'buy',subtype:'작은수',locPrice:cur,ordQty:sq},common));
+    var P={i:i,ticker:tk,cur:cur,avg:avg,qty:qty,round:getTk(tk).round||1,sellT:sellTarget(avg),orders:[]};
+    if(cur>0){
+      var big=bigLimit(cur,P.sellT);
+      if(cur>avg&&avg>0){
+        var hq=wholeQty(usd/2,cur);
+        P.orders.push({k:0,type:'buy',subtype:'작은수',locPrice:avg,ordQty:hq});
+        P.orders.push({k:1,type:'buy',subtype:'큰수',locPrice:big.safe,ordQty:hq});
+      }else{
+        P.orders.push({k:0,type:'buy',subtype:'작은수',locPrice:cur,ordQty:wholeQty(usd,cur)});
+      }
+      if(avg>0&&qty>0)P.orders.push({k:5,type:'sell',subtype:'전량매도',locPrice:P.sellT,ordQty:qty});
     }
-    if(avg>0&&qty>0){
-      logs.unshift(Object.assign({id:base+i*10+5,type:'sell',subtype:'전량매도',locPrice:sellT,ordQty:qty},common));
-    }
-    saved++;
+    out.push(P);
   }
+  return out;
+}
+
+function doSavePending(date,memo,ow){
+  var logs=getLogs();
+  if(ow)logs=logs.filter(function(l){return l.date!==date;});
+  var saved=0,base=Date.now();
+  var session=nextSessionET(new Date());
+
+  ibPlan().forEach(function(P){
+    if(P.cur===0)return;
+    var ts=getTk(P.ticker);
+    ts.avgPrice=P.avg;ts.qty=P.qty;
+    var common={date:date,session:session,ticker:P.ticker,round:ts.round||1,status:'pending',filledPrice:0,filledQty:0,
+      curPrice:P.cur,avgPrice:P.avg,sellTarget:P.sellT,qty:P.qty,memo:memo};
+    // 매도가 맨 위에 오도록 역순으로 넣음 (기존 저장 순서와 동일)
+    P.orders.forEach(function(o){
+      logs.unshift(Object.assign({id:base+P.i*10+o.k,type:o.type,subtype:o.subtype,locPrice:o.locPrice,ordQty:o.ordQty},common));
+    });
+    saved++;
+  });
   if(saved===0){alert('⚠️ 종가를 1개 이상 입력해야 저장됩니다.');return;}
   TY={};
-  saveS();saveLogs(logs);updBadge();
+  saveS();saveLogs(logs);updBadge();renderTodo();
   alert('🌙 주문예정 저장 완료!\n미국 '+mmdd(session)+' 장 종가로 체결됩니다.\n장 마감 후 체결확인 탭에서 자동 판정 결과를 확인하세요.');
 }
 
@@ -1005,7 +1052,7 @@ function applyConfirm(k,filled,fp,fq,na){
   saveS();saveLogs(rest);
   return msg;
 }
-function afterConfirm(){updBadge();renderTkS();renderConfirm();renderLog();renderSum();renderToday();}
+function afterConfirm(){updBadge();renderTkS();renderConfirm();renderLog();renderSum();renderToday();renderTodo();}
 
 function doConfirm(k,filled){
   var sk=keyId(k),fp=0,fq=0,na=0;
@@ -1252,15 +1299,14 @@ function saveSigmaOrders(){
   if(!list.length){alert('저장할 주문이 없습니다. (시세 연결 확인)');return;}
   var dup=SG.pending.length;
   if(dup&&!confirm('이미 저장된 시그마 주문 '+dup+'건이 있습니다. 새 주문으로 바꿀까요?'))return;
-  SG.pending=list;saveSG();renderSigma();
+  SG.pending=list;saveSG();renderSigma();renderTodo();
   alert('🌙 시그마 주문 '+list.length+'건 저장\n미국 '+mmdd(session)+' 장 종가로 체결 여부를 자동 판정합니다.');
 }
 
-function sgConfirm(tk){
-  var pend=SG.pending.filter(function(x){return x.ticker===tk;});
-  var ready=pend.filter(function(o){return closeOn(tk,o.session);});
-  if(!ready.length){alert('아직 종가가 나오지 않았습니다. 장 마감 후 다시 시도하세요.');return;}
-  if(!confirm('실제 종가 기준으로 '+tk+' 주문 '+ready.length+'건을 확정합니다.\n증권사 체결 내역과 같은지 확인하셨나요?'))return;
+// 종가가 나온 시그마 주문을 확정 → 메시지 배열 반환 (대화상자 없음)
+function sgReady(tk){return SG.pending.filter(function(o){return o.ticker===tk&&closeOn(tk,o.session);});}
+function sgApply(tk){
+  var ready=sgReady(tk);if(!ready.length)return[];
   var p=sgPos(tk),fx=getFX(),logs=getLogs(),msgs=[];
   // 매수 먼저(단계 순), 매도는 나중
   ready.sort(function(a,b){return (a.type==='buy'?0:1)-(b.type==='buy'?0:1)||a.stage-b.stage;});
@@ -1285,12 +1331,20 @@ function sgConfirm(tk){
     }
   });
   SG.pending=SG.pending.filter(function(x){return ready.indexOf(x)<0;});
-  saveSG();saveLogs(logs);renderSigma();renderLog();renderSum();
+  saveSG();saveLogs(logs);
+  return msgs;
+}
+function sgConfirm(tk){
+  var ready=sgReady(tk);
+  if(!ready.length){alert('아직 종가가 나오지 않았습니다. 장 마감 후 다시 시도하세요.');return;}
+  if(!confirm('실제 종가 기준으로 '+tk+' 주문 '+ready.length+'건을 확정합니다.\n증권사 체결 내역과 같은지 확인하셨나요?'))return;
+  var msgs=sgApply(tk);
+  renderSigma();renderLog();renderSum();renderTodo();
   alert(msgs.join('\n'));
 }
 function sgCancel(tk){
   if(!confirm(tk+' 저장된 시그마 주문을 취소할까요?'))return;
-  SG.pending=SG.pending.filter(function(x){return x.ticker!==tk;});saveSG();renderSigma();
+  SG.pending=SG.pending.filter(function(x){return x.ticker!==tk;});saveSG();renderSigma();renderTodo();
 }
 function sgReset(tk){
   if(!confirm(tk+' 시그마 보유·단계를 초기화할까요? (매매일지는 유지)'))return;
@@ -1317,6 +1371,238 @@ function renderSgCfg(){
         +'<div class="g3" style="grid-template-columns:repeat(5,1fr);gap:6px;">'+inp('n',c.n,'기간(일)')+inp('k1',c.k1,'1단계 −σ')+inp('k2',c.k2,'2단계 −σ')+inp('t2',c.t2,'목표 +σ')+inp('t3',c.t3,'3차 +σ')+'</div></div>';
     }).join('');
 }
+// ══ 오늘 밤 할 일 (매일 21시 체크리스트) ═══════════════════════
+// 순서: ① 어젯밤 주문 체결 확정 → ② 무한매수 주문 → ③ 시그마 주문 → ④ 매매일지 메모
+function brokerIB(){return (S.brokerIB||'카카오페이증권').trim();}
+function brokerSG(){return (S.brokerSG||'신한투자증권').trim();}
+function getTodo(){try{return JSON.parse(localStorage.getItem('ms_todo')||'{}');}catch(e){return{};}}
+function setTodo(sess,key,val){
+  var t=getTodo();if(!t[sess])t[sess]={};t[sess][key]=val;
+  // 2주 지난 체크 기록은 정리
+  Object.keys(t).forEach(function(k){if(k<addDays(sess,-14))delete t[k];});
+  localStorage.setItem('ms_todo',JSON.stringify(t));renderTodo();
+}
+// 세션 날짜의 미국 장 시작·LOC 접수 마감을 한국시간으로
+function etIsDST(iso){
+  var n=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',timeZoneName:'short'}).formatToParts(new Date(iso+'T17:00:00Z'))
+    .filter(function(x){return x.type==='timeZoneName';})[0];
+  return n&&/EDT/.test(n.value);
+}
+function sessTimes(iso){
+  var dst=etIsDST(iso);
+  return{open:dst?'22:30':'23:30',cut:dst?'04:50':'05:50',close:dst?'05:00':'06:00',dst:dst};
+}
+function wdKo(iso){return['일','월','화','수','목','금','토'][new Date(iso+'T12:00:00Z').getUTCDay()];}
+function won(usd){return Math.round(usd*getFX()).toLocaleString()+'원';}
+function odRow(tag,isSell,name,price,qty){
+  return '<div class="od"><span class="tg '+(isSell?'s':'b')+'">'+tag+'</span><span class="nm">'+name+'</span>'
+    +'<span class="px">$'+price.toFixed(2)+' × '+qty+'주<small>≈ '+won(price*qty)+'</small></span></div>';
+}
+
+function todoState(){
+  var sess=nextSessionET(new Date());
+  // ① 확정할 주문 (종가가 나온 것)
+  var grp=pendingGroups(),ibReady=[],ibWait=0;
+  Object.keys(grp).forEach(function(k){var J=judge(grp[k]);if(J.wait)ibWait++;else ibReady.push({k:k,items:grp[k],J:J});});
+  var sgReadyAll=[];sgTickers().forEach(function(tk){sgReady(tk).forEach(function(o){sgReadyAll.push(o);});});
+  // ②③ 오늘 밤 주문 저장 여부
+  var ibSaved=getLogs().some(function(l){return l.status==='pending'&&l.session===sess;});
+  var sgSaved=SG.pending.some(function(o){return o.session===sess;});
+  return{sess:sess,ibReady:ibReady,ibWait:ibWait,sgReady:sgReadyAll,ibSaved:ibSaved,sgSaved:sgSaved,chk:getTodo()[sess]||{}};
+}
+
+function renderTodo(){
+  var el=document.getElementById('todoArea');if(!el)return;
+  var T=todoState(),sess=T.sess,tm=sessTimes(sess),fx=getFX();
+  var n1=T.ibReady.length+T.sgReady.length;
+  var d1=n1===0,d2=T.ibSaved&&!!T.chk.ib,d3=T.sgSaved&&!!T.chk.sg,d4=!!T.chk.memo;
+  var done=[d1,d2,d3,d4].filter(Boolean).length;
+  var h='<div class="td-hd"><h2>🕘 오늘 밤 할 일 · 미국 '+mmdd(sess)+'('+wdKo(sess)+') 장</h2>'
+    +'<div class="sub">장 시작 <b>'+tm.open+'</b> · LOC 접수 마감 <b>'+tm.cut+'</b> (한국시간, 장 종료 10분 전) · 환율 <b>'+fx.toLocaleString()+'</b><br>'
+    +'위에서부터 순서대로 하면 됩니다. 전날 체결을 먼저 확정해야 평단·회차가 맞게 계산됩니다.</div>'
+    +'<div class="td-prog"><div style="width:'+(done/4*100)+'%"></div></div>'
+    +'<div class="sub" style="margin-top:4px;">'+(done===4?'🎉 오늘 할 일 끝! 내일 밤 9시에 다시 열어주세요.':done+' / 4 완료')+'</div></div>';
+
+  // ① 체결 확정
+  h+='<div class="step'+(d1?' done':'')+'"><div class="step-hd"><div class="step-no">'+(d1?'✓':'1')+'</div>'
+    +'<div class="step-t">어젯밤 주문 체결 확정<small>증권사 체결 내역과 앱 자동판정이 같은지 보고 확정 → 매매일지에 자동 기록</small></div></div><div class="step-bd">';
+  if(d1){
+    h+='<div class="st-ok">✅ 확정할 주문이 없습니다.'+(T.ibWait||SG.pending.length?' (저장된 주문은 장 마감 후 판정)':'')+'</div>';
+  }else{
+    T.ibReady.forEach(function(r){
+      var f=r.items[0],isS=f.type==='sell';
+      h+='<div class="od"><span class="tg '+(isS?'s':'b')+'">무한</span><span class="nm">'+esc(f.ticker)+' '+(isS?'전량매도':'매수')+' · 종가 $'+r.J.close.toFixed(2)+'</span>'
+        +'<span class="px" style="color:'+(r.J.filled?'var(--green)':'var(--red)')+'">'+(r.J.filled?'체결 '+r.J.fq+'주':'미체결')+'</span></div>';
+    });
+    T.sgReady.forEach(function(o){
+      var c=closeOn(o.ticker,o.session),hit=o.type==='buy'?c.c<=o.limit:c.c>=o.limit;
+      h+='<div class="od"><span class="tg '+(o.type==='sell'?'s':'b')+'">시그마</span><span class="nm">'+esc(o.ticker)+' '+esc(o.label)+' · 종가 $'+c.c.toFixed(2)+'</span>'
+        +'<span class="px" style="color:'+(hit?'var(--green)':'var(--red)')+'">'+(hit?'체결 '+o.qty+'주':'미체결')+'</span></div>';
+    });
+    h+='<div class="help">📱 '+esc(brokerIB())+' · '+esc(brokerSG())+' 앱의 <b>체결 내역</b>과 같으면 아래 버튼을 누르세요. 다르면 ✅체결확인 / 📉시그마 탭에서 직접 고친 뒤 확정하세요.</div>'
+      +'<div class="row-end" style="margin-top:0;"><button class="btn btn-green" onclick="todoConfirmAll()">⚡ '+n1+'건 모두 확정</button></div>';
+  }
+  h+='</div></div>';
+
+  // ② 무한매수
+  var plan=ibPlan(),warn1=!d1?'<div class="warn-box" style="margin-top:0;">⚠️ ①을 먼저 확정하세요. 확정 전에는 평단·보유수량이 어제 기준이라 주문 가격이 틀릴 수 있습니다.</div>':'';
+  h+='<div class="step'+(d2?' done':'')+'"><div class="step-hd"><div class="step-no">'+(d2?'✓':'2')+'</div>'
+    +'<div class="step-t">무한매수 주문 → '+esc(brokerIB())+'<small>아래 주문을 증권사 앱에 LOC로 넣고, 앱에 주문예정 저장</small></div></div><div class="step-bd">'+warn1;
+  var anyIB=false;
+  plan.forEach(function(P){
+    h+='<div class="od-tk">'+esc(P.ticker)+' <span style="color:var(--dim);font-weight:400;font-size:10px;">'+P.round+'회차'+(P.avg>0?' · 평단 $'+P.avg.toFixed(2)+' · '+P.qty+'주':' · 첫 매수')+'</span></div>';
+    if(P.cur<=0){h+='<div class="st-no">시세 없음 — 📊무한매수 탭에서 종가를 입력하세요</div>';return;}
+    P.orders.slice().sort(function(a,b){return a.k-b.k;}).forEach(function(o){
+      anyIB=true;
+      var isS=o.type==='sell';
+      h+=odRow(isS?'LOC 매도':'LOC 매수',isS,isS?'전량 (평단 +'+S.targetPct+'%)':o.subtype+(o.subtype==='큰수'?'':P.avg>0&&P.cur>P.avg?' (평단)':''),o.locPrice,o.ordQty);
+    });
+  });
+  if(!plan.length)h+='<div class="st-no">⚙️ 설정 탭에서 무한매수 종목을 입력하세요.</div>';
+  if(anyIB){
+    h+=T.ibSaved?'<div class="st-ok">✅ 주문예정 저장됨 (미국 '+mmdd(sess)+' 장)</div>'
+      :'<div class="row-end" style="margin-top:0;"><button class="btn btn-orange" onclick="todoSaveIB()">🌙 무한매수 주문예정 저장</button></div>';
+    h+='<label class="chk"><input type="checkbox" '+(T.chk.ib?'checked':'')+' onchange="setTodo(\''+sess+'\',\'ib\',this.checked)"> '+esc(brokerIB())+' 앱에 LOC 주문 넣었음</label>';
+  }
+  h+='</div></div>';
+
+  // ③ 시그마
+  var anySG=false;
+  h+='<div class="step'+(d3?' done':'')+'"><div class="step-hd"><div class="step-no">'+(d3?'✓':'3')+'</div>'
+    +'<div class="step-t">시그마 주문 → '+esc(brokerSG())+'<small>밴드 가격은 매일 바뀌니 매일 새로 확인해서 주문</small></div></div><div class="step-bd">'+warn1;
+  sgTickers().forEach(function(tk){
+    var A=sgAnalyze(tk),p=sgPos(tk);
+    if(A.err){h+='<div class="od-tk">'+esc(tk)+'</div><div class="st-no">'+esc(A.err)+'</div>';return;}
+    h+='<div class="od-tk">'+esc(tk)+' <span style="color:var(--dim);font-weight:400;font-size:10px;">$'+A.last.toFixed(2)+' · '+(A.z>=0?'+':'')+A.z.toFixed(2)+'σ · '+(p.stage?p.stage+'단계 · '+p.qty+'주':'대기')+'</span></div>';
+    if(A.walk)h+='<div class="warn-box" style="margin-top:0;">🚨 밴드워크 — 추가 매수보다 손절·비중 축소 검토 구간 (📉시그마 탭 참고)</div>';
+    if(p.qty>0&&A.trendExit)h+='<div class="warn-box" style="margin-top:0;">📉 추세 이탈 신호 — 남은 물량 정리 검토 (LOC로 못 거는 신호라 직접 판단)</div>';
+    sgOrders(tk,A).forEach(function(o){
+      anySG=true;var isS=o.type==='sell',gap=(o.limit/A.last-1)*100;
+      h+=odRow(isS?'LOC 매도':'LOC 매수',isS,esc(o.label)+' · 현재가 '+(gap>=0?'+':'')+gap.toFixed(1)+'%',o.limit,o.qty);
+    });
+  });
+  if(!sgTickers().length)h+='<div class="st-no">📉 시그마 탭 설정에서 종목을 입력하세요.</div>';
+  if(anySG){
+    h+=T.sgSaved?'<div class="st-ok">✅ 시그마 주문 저장됨 (미국 '+mmdd(sess)+' 장)</div>'
+      :'<div class="row-end" style="margin-top:0;"><button class="btn btn-orange" onclick="saveSigmaOrders()">🌙 시그마 주문 저장</button></div>';
+    h+='<label class="chk"><input type="checkbox" '+(T.chk.sg?'checked':'')+' onchange="setTodo(\''+sess+'\',\'sg\',this.checked)"> '+esc(brokerSG())+' 앱에 LOC 주문 넣었음</label>';
+  }
+  h+='</div></div>';
+
+  // ④ 매매일지
+  var today=localISO(new Date()),cnt=getLogs().filter(function(l){return l.date===today;}).length;
+  h+='<div class="step'+(d4?' done':'')+'"><div class="step-hd"><div class="step-no">'+(d4?'✓':'4')+'</div>'
+    +'<div class="step-t">매매일지<small>숫자는 자동 기록 — 나는 한 줄 메모만</small></div></div><div class="step-bd">'
+    +'<div class="help">'
+    +'· <b>주문예정 저장</b>을 누르면 무한매수 주문이 일지에 <b style="color:var(--orange)">⏳예정</b>으로 남습니다.<br>'
+    +'· 내일 밤 ①에서 <b>확정</b>하면 체결가·수량·평단·수익이 일지에 자동 기록됩니다 (시그마 포함, 메모에 "시그마"로 표시).<br>'
+    +'· 내가 쓸 것은 <b>오늘의 메모</b> 한 줄입니다: 시황, 지킨 원칙/어긴 원칙, 느낌. 나중에 복기할 때 가장 도움이 됩니다.</div>'
+    +'<input type="text" id="todoMemo" placeholder="예) 반도체 급락, 원칙대로 LOC만 걸음" value="'+esc(T.chk.memoText||'')+'">'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">'
+    +'<button class="btn btn-gray btn-sm" onclick="goTabName(\'log\')">📋 일지 보기 (오늘 '+cnt+'건)</button>'
+    +'<button class="btn btn-blue btn-sm" onclick="todoSaveMemo()">'+(d4?'✏️ 메모 수정':'✅ 메모 저장')+'</button></div>'
+    +'</div></div>';
+
+  // 도구
+  h+='<div class="card" style="margin-bottom:12px;"><div class="sec-t">🧰 도구</div>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;">'
+    +'<button class="btn btn-gray btn-sm" onclick="todoCopy()">📋 오늘 주문 복사</button>'
+    +'<button class="btn btn-gray btn-sm" onclick="todoGcal()">⏰ 매일 21시 알림 (구글 캘린더)</button>'
+    +'<button class="btn btn-gray btn-sm" onclick="todoIcs()">📅 알림 파일 (.ics)</button>'
+    +'<button class="btn btn-gray btn-sm" onclick="fetchQuotes(true)">🔄 시세 새로고침</button></div>'
+    +'<div class="fl-l" style="margin-top:12px;">증권사 이름 (화면 표시용)</div>'
+    +'<div class="g2" style="margin-top:4px;"><input type="text" id="brkIB" value="'+esc(brokerIB())+'" placeholder="무한매수 증권사" onchange="todoBroker()">'
+    +'<input type="text" id="brkSG" value="'+esc(brokerSG())+'" placeholder="시그마 증권사" onchange="todoBroker()"></div></div>';
+  el.innerHTML=h;
+}
+
+function todoSaveIB(){
+  var m=document.getElementById('todoMemo');
+  if(m&&m.value)document.getElementById('todayMemo').value=m.value;
+  document.getElementById('tradeDate').value=localISO(new Date());
+  saveToday();
+}
+function todoSaveMemo(){
+  var v=(document.getElementById('todoMemo').value||'').trim(),sess=nextSessionET(new Date());
+  document.getElementById('todayMemo').value=v;
+  // 오늘 저장한 무한매수 주문 기록에도 메모 반영
+  var today=localISO(new Date()),logs=getLogs(),n=0;
+  logs.forEach(function(l){if(l.date===today&&l.status==='pending'&&!/^시그마/.test(l.memo||'')){l.memo=v;n++;}});
+  if(n)saveLogs(logs);
+  var t=getTodo();if(!t[sess])t[sess]={};t[sess].memoText=v;localStorage.setItem('ms_todo',JSON.stringify(t));
+  setTodo(sess,'memo',!!v);
+  if(n)renderLog();
+}
+function todoBroker(){
+  S.brokerIB=document.getElementById('brkIB').value.trim();
+  S.brokerSG=document.getElementById('brkSG').value.trim();
+  saveS();renderTodo();
+}
+function todoConfirmAll(){
+  var T=todoState(),n=T.ibReady.length+T.sgReady.length;
+  if(!n){alert('확정할 주문이 없습니다.');return;}
+  if(!confirm('실제 종가 기준으로 '+n+'건을 확정합니다.\n증권사 앱의 체결 내역과 같은지 먼저 확인하셨나요?'))return;
+  var out=[];
+  // 무한매수: 오래된 주문부터, 같은 날·종목은 매도 먼저
+  T.ibReady.sort(function(a,b){
+    var pa=a.k.split('|'),pb=b.k.split('|');
+    if(pa[0]!==pb[0])return pa[0].localeCompare(pb[0]);
+    if(pa[1]!==pb[1])return pa[1].localeCompare(pb[1]);
+    return pa[2]==='sell'?-1:1;
+  }).forEach(function(r){var m=applyConfirm(r.k,r.J.filled,r.J.close,r.J.fq,0);if(m)out.push('[무한] '+m);});
+  sgTickers().forEach(function(tk){sgApply(tk).forEach(function(m){out.push('[시그마 '+tk+'] '+m);});});
+  TY={};
+  afterConfirm();renderSigma();
+  alert(out.join('\n')||'확정 완료');
+}
+function todoText(){
+  var sess=nextSessionET(new Date()),tm=sessTimes(sess),L=['['+mmdd(sess)+' 미국장 LOC 주문] 마감 '+tm.cut+' KST'];
+  var ib=ibPlan().filter(function(P){return P.orders.length;});
+  if(ib.length){L.push('','■ 무한매수 ('+brokerIB()+')');
+    ib.forEach(function(P){P.orders.slice().sort(function(a,b){return a.k-b.k;}).forEach(function(o){
+      L.push(P.ticker+' '+(o.type==='sell'?'매도':'매수')+' LOC $'+o.locPrice.toFixed(2)+' × '+o.ordQty+'주'+(o.type==='sell'?' (전량)':' ('+o.subtype+')'));});});}
+  var sg=[];sgTickers().forEach(function(tk){var A=sgAnalyze(tk);if(A.err)return;sgOrders(tk,A).forEach(function(o){sg.push(tk+' '+(o.type==='sell'?'매도':'매수')+' LOC $'+o.limit.toFixed(2)+' × '+o.qty+'주 ('+o.label+')');});});
+  if(sg.length){L.push('','■ 시그마 ('+brokerSG()+')');L=L.concat(sg);}
+  return L.join('\n');
+}
+function todoCopy(){
+  var t=todoText();
+  var done=function(){alert('📋 복사했습니다. 카톡 "나와의 채팅"이나 메모에 붙여넣어 보세요.\n\n'+t);};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,function(){prompt('아래 내용을 복사하세요',t);});
+  else prompt('아래 내용을 복사하세요',t);
+}
+function appUrl(){return location.href.split('#')[0].split('?')[0];}
+function nextAlarmDate(){
+  // 다음 평일(한국시간) 날짜 YYYYMMDD
+  var d=new Date(Date.now()+9*3600*1000);
+  for(var i=0;i<8;i++){var w=d.getUTCDay();if(w>0&&w<6)break;d=new Date(d.getTime()+86400000);}
+  return d.toISOString().slice(0,10).replace(/-/g,'');
+}
+function todoGcal(){
+  var d=nextAlarmDate();
+  var u='https://calendar.google.com/calendar/render?action=TEMPLATE'
+    +'&text='+encodeURIComponent('📈 무한매수·시그마 LOC 주문')
+    +'&dates='+d+'T210000/'+d+'T211500&ctz=Asia/Seoul'
+    +'&recur='+encodeURIComponent('RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR')
+    +'&details='+encodeURIComponent('앱의 🕘 할 일 탭을 위에서부터 순서대로:\n1) 어젯밤 체결 확정\n2) 무한매수 LOC 주문 ('+brokerIB()+')\n3) 시그마 LOC 주문 ('+brokerSG()+')\n4) 매매일지 메모\n\n'+appUrl());
+  window.open(u,'_blank');
+}
+function todoIcs(){
+  var d=nextAlarmDate(),url=appUrl();
+  var ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//infinite-buy//todo//KO','CALSCALE:GREGORIAN',
+    'BEGIN:VTIMEZONE','TZID:Asia/Seoul','BEGIN:STANDARD','DTSTART:19700101T000000','TZOFFSETFROM:+0900','TZOFFSETTO:+0900','TZNAME:KST','END:STANDARD','END:VTIMEZONE',
+    'BEGIN:VEVENT','UID:infinite-buy-2100@app','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z',
+    'DTSTART;TZID=Asia/Seoul:'+d+'T210000','DTEND;TZID=Asia/Seoul:'+d+'T211500',
+    'RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR',
+    'SUMMARY:📈 무한매수·시그마 LOC 주문','URL:'+url,
+    'DESCRIPTION:앱의 할 일 탭을 순서대로 (체결 확정 → 무한매수 → 시그마 → 메모)\\n'+url,
+    'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:LOC 주문 시간','TRIGGER:PT0M','END:VALARM',
+    'END:VEVENT','END:VCALENDAR'].join('\r\n');
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));
+  a.download='loc-order-2100.ics';document.body.appendChild(a);a.click();a.remove();
+}
+
 // ── 백업 / 복원 ──────────────────────────────────────────────────
 function exportData(){
   var blob=new Blob([JSON.stringify({app:'infinite-buy',v:2,at:new Date().toISOString(),S:S,SG:SG,logs:getLogs()},null,2)],{type:'application/json'});
