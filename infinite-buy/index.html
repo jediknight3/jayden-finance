@@ -468,7 +468,7 @@ async function fetchQuotes(manual){
     var syms=getTickers().filter(function(t){return!isPlaceholder(t);});
     sgTickers().forEach(function(t){if(syms.indexOf(t)<0)syms.push(t);});
     syms.push('KRW=X');
-    var r=await fetch(url+(url.indexOf('?')<0?'?':'&')+'action=quote&range=3mo&symbols='+encodeURIComponent(syms.join(','))+'&_='+Date.now());
+    var r=await fetch(url+(url.indexOf('?')<0?'?':'&')+'action=quote&range=6mo&symbols='+encodeURIComponent(syms.join(','))+'&_='+Date.now());
     var j=await r.json();
     if(!j.ok)throw new Error(j.error||'GAS 응답 오류');
     if(!j.data||Array.isArray(j.data)||!j.data['KRW=X'])throw new Error('GAS에 시세(quote) 기능이 아직 없습니다. 설정 탭 안내대로 GAS 코드를 업데이트·재배포해주세요.');
