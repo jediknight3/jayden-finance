@@ -2540,7 +2540,7 @@ function ibBuildMessage_(st, mkt) {
     const fk = function(k){ return (k % 1 ? k.toFixed(1) : k) + 'σ'; };
     const b1 = fl(b.b1), b2 = fl(b.b2);
     if (p.stage < 1 && b1 > 0.01) { const q = Math.floor(bud * (sg.w1 || 20) / 100 / b1); if (q) L.push('   매수 ' + ORD + ' ' + PX(b1) + ' × ' + q + '주 (1단계 −' + fk(k1) + ')'); }
-    if (p.stage < 2 && b2 > 0.01) { const q = Math.floor(bud * (sg.w2 || 30) / 100 / b2); if (q) L.push('   매수 ' + ORD + ' ' + PX(b2) + ' × ' + q + '주 (2단계 −' + fk(k2) + ')'); }
+    if (p.stage < 2 && b2 > 0.01 && (sg.lazy2 === false || p.stage >= 1)) { const q = Math.floor(bud * (sg.w2 || 30) / 100 / b2); if (q) L.push('   매수 ' + ORD + ' ' + PX(b2) + ' × ' + q + '주 (2단계 −' + fk(k2) + ')'); }
     if (p.stage >= 1 && p.stage < 3 && recovered) { const lim = fl(b.m - (KR ? krTick_(b.m) : 0.01)), q = Math.floor(Math.max(0, bud - p.cost) / lim); if (q) L.push('   매수 ' + ORD + ' ' + PX(lim) + ' × ' + q + '주 (3단계 회복)'); }
     if (p.qty > 0) {
       const tg = [];
