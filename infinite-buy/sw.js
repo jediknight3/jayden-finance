@@ -1,5 +1,5 @@
 // 무한매수 매매노트 서비스워커: 앱 화면은 오프라인에서도 열리고, 온라인이면 항상 최신 버전을 받음
-const CACHE = 'infinite-buy-v5';
+const CACHE = 'infinite-buy-v6';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
