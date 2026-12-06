@@ -2314,27 +2314,28 @@ function doGet(e) {
     if (action === 'delete') return handleDelete(sheet, p.id || p.key);
     if (action === 'bulkInit') return handleBulkInit(sheet, JSON.parse(p.data));
     if (action === 'ai') return handleAI(p.prompt || '');  // GAS가 자동 디코딩
-    if (action === 'quote') return handleQuote(p.symbols || '');  // 무한매수 앱 시세
+    if (action === 'quote') return handleQuote(p.symbols || '', p.range || '1mo');  // 무한매수 앱 시세
     return readAll(sheet);
   } catch(err) { return resp({ ok:false, error:err.message }); }
 }
 
 // ── 시세 조회 (Yahoo Finance) : 무한매수 매매노트 앱용 ──
-// ?action=quote&symbols=SOXL,TQQQ,KRW=X
+// ?action=quote&symbols=SOXL,TQQQ,KRW=X&range=3mo   (range: 1mo|3mo|6mo)
 // 확정된 일봉 종가만 반환 (장중인 당일 봉은 제외), 5분 캐시
-function handleQuote(symbols) {
+function handleQuote(symbols, range) {
+  range = ['1mo','3mo','6mo'].indexOf(range) >= 0 ? range : '1mo';
   const list = String(symbols).split(',').map(function(s){ return s.trim().toUpperCase(); }).filter(String).slice(0, 12);
   if (!list.length) return resp({ok:false, error:'symbols 파라미터가 비어있습니다.'});
   const cache = CacheService.getScriptCache();
   const out = {};
   const need = [];
   list.forEach(function(s){
-    const c = cache.get('q_' + s);
+    const c = cache.get('q_' + range + '_' + s);
     if (c) out[s] = JSON.parse(c); else need.push(s);
   });
   if (need.length) {
     const reqs = need.map(function(s){
-      return { url: 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?range=1mo&interval=1d',
+      return { url: 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?range=' + range + '&interval=1d',
                headers: {'User-Agent': 'Mozilla/5.0'}, muteHttpExceptions: true };
     });
     const res = UrlFetchApp.fetchAll(reqs);
@@ -2359,7 +2360,7 @@ function handleQuote(symbols) {
         const o = { ok:true, price: m.regularMarketPrice, time: m.regularMarketTime, currency: m.currency,
                     marketOpen: !!inSession, sessionDate: sessionDate, closes: closes };
         out[s] = o;
-        cache.put('q_' + s, JSON.stringify(o), 300);
+        cache.put('q_' + range + '_' + s, JSON.stringify(o), 300);
       } catch (err) { out[s] = { ok:false, error: err.message }; }
     });
   }
