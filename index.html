@@ -2273,7 +2273,7 @@ body {
 
 // ── GAS Apps Script 코드 (설정 탭용) ──────────────────────
 const GAS_CODE = `// ══════════════════════════════════════════════════════════════
-// JAYDEN FINANCE — Google Apps Script v1
+// JAYDEN FINANCE — Google Apps Script v2 (무한매수 21시 알림 포함)
 // ══════════════════════════════════════════════════════════════
 const SHEETS = {
   invest: '투자데이터',
@@ -2323,9 +2323,13 @@ function doGet(e) {
 // ?action=quote&symbols=SOXL,TQQQ,KRW=X&range=6mo   (range: 1mo|3mo|6mo|1y)
 // 확정된 일봉 종가만 반환 (장중인 당일 봉은 제외), 5분 캐시
 function handleQuote(symbols, range) {
+  const list0 = String(symbols).split(',').filter(function(x){ return x.trim(); });
+  if (!list0.length) return resp({ok:false, error:'symbols 파라미터가 비어있습니다.'});
+  return resp({ok:true, data:quoteData_(symbols, range), at: Date.now()});
+}
+function quoteData_(symbols, range) {
   range = ['1mo','3mo','6mo','1y'].indexOf(range) >= 0 ? range : '1mo';
   const list = String(symbols).split(',').map(function(s){ return s.trim().toUpperCase(); }).filter(String).slice(0, 12);
-  if (!list.length) return resp({ok:false, error:'symbols 파라미터가 비어있습니다.'});
   const cache = CacheService.getScriptCache();
   const out = {};
   const need = [];
@@ -2364,7 +2368,179 @@ function handleQuote(symbols, range) {
       } catch (err) { out[s] = { ok:false, error: err.message }; }
     });
   }
-  return resp({ok:true, data:out, at: Date.now()});
+  return out;
+}
+
+// ══ 무한매수 앱: 매일 21시 알림 (ntfy 푸시 / Gmail) ═══════════════
+// 1) 이 코드로 저장·재배포  2) 편집기에서 setupNotify 를 한 번 실행(권한 허용) → 매일 21시(한국) 자동 발송
+// 앱이 상태(보유·주문)를 POST로 보내 두면, 21시에 최신 종가로 오늘 밤 주문을 계산해 보냅니다.
+function doPost(e) {
+  try {
+    const body = JSON.parse((e.postData && e.postData.contents) || '{}');
+    if (body.action === 'ibSync') {
+      const s = JSON.stringify(body.state || {});
+      if (s.length > 8500) return resp({ok:false, error:'상태가 너무 큽니다 (' + s.length + '자)'});
+      PropertiesService.getScriptProperties().setProperty('IB_STATE', s);
+      return resp({ok:true, at:Date.now(), trigger: ScriptApp.getProjectTriggers().some(function(t){ return t.getHandlerFunction() === 'ibNotify'; })});
+    }
+    if (body.action === 'ibNotifyTest') {
+      const r = ibNotify(true);
+      return resp({ok:true, sent:r});
+    }
+    return resp({ok:false, error:'알 수 없는 action'});
+  } catch(err) { return resp({ ok:false, error:err.message }); }
+}
+
+function setupNotify() {
+  ScriptApp.getProjectTriggers().forEach(function(t){ if (t.getHandlerFunction() === 'ibNotify') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('ibNotify').timeBased().everyDays(1).atHour(21).nearMinute(0).inTimezone('Asia/Seoul').create();
+  Logger.log('✅ 매일 21시(한국) 알림 예약 완료. 지금 테스트 발송합니다.');
+  Logger.log(ibNotify(true));
+}
+function stopNotify() {
+  ScriptApp.getProjectTriggers().forEach(function(t){ if (t.getHandlerFunction() === 'ibNotify') ScriptApp.deleteTrigger(t); });
+  Logger.log('알림 예약을 해제했습니다.');
+}
+
+function ibNotify(force) {
+  force = force === true;
+  const st = JSON.parse(PropertiesService.getScriptProperties().getProperty('IB_STATE') || 'null');
+  if (!st) return '앱 상태가 아직 없습니다. 앱의 할 일 탭에서 [알림 정보 저장]을 눌러주세요.';
+  const wd = Utilities.formatDate(new Date(), 'Asia/Seoul', 'u');  // 1=월 … 7=일
+  if (!force && (wd === '6' || wd === '7')) return '주말 — 발송 안 함';
+  const msg = ibBuildMessage_(st);
+  const out = [];
+  if (st.ntfy) {
+    const r = UrlFetchApp.fetch('https://ntfy.sh/', {
+      method:'post', contentType:'application/json', muteHttpExceptions:true,
+      payload: JSON.stringify({ topic: st.ntfy, title: msg.title, message: msg.body, click: (st.app || '') + '#todo',
+                                tags: ['chart_with_upwards_trend'], priority: 4 })
+    });
+    out.push('ntfy ' + r.getResponseCode());
+  }
+  if (st.email) {
+    MailApp.sendEmail(Session.getEffectiveUser().getEmail(), msg.title, msg.body + NL_() + NL_() + (st.app || ''));
+    out.push('email ok');
+  }
+  return out.length ? out.join(', ') : '알림 채널이 꺼져 있습니다 (앱에서 ntfy 주제나 이메일을 켜주세요)';
+}
+
+function NL_() { return String.fromCharCode(10); }
+function f2_(x) { return '$' + Number(x).toFixed(2); }
+function won_(usd, fx) { return Math.round(usd * fx).toLocaleString('ko-KR') + '원'; }
+function floorC_(x) { return Math.floor(x * 100 + 1e-9) / 100; }
+function ceilC_(x) { return Math.ceil(x * 100 - 1e-9) / 100; }
+function meanSd_(a) { let m = 0, v = 0; a.forEach(function(x){ m += x; }); m /= a.length; a.forEach(function(x){ v += (x - m) * (x - m); }); return {m:m, sd:Math.sqrt(v / a.length)}; }
+function nextSessionET_() {
+  let d = new Date();
+  const h = Number(Utilities.formatDate(d, 'America/New_York', 'H'));
+  if (h >= 16) d = new Date(d.getTime() + 86400000);
+  for (let i = 0; i < 7; i++) { const u = Utilities.formatDate(d, 'America/New_York', 'u'); if (u !== '6' && u !== '7') break; d = new Date(d.getTime() + 86400000); }
+  return Utilities.formatDate(d, 'America/New_York', 'yyyy-MM-dd');
+}
+
+function ibBuildMessage_(st) {
+  const NL = NL_();
+  const ib = st.ib || {tickers:[]}, sg = st.sg || {tickers:[], pos:{}, cfg:{}};
+  const syms = [];
+  (ib.tickers || []).forEach(function(t){ if (syms.indexOf(t.t) < 0) syms.push(t.t); });
+  (sg.tickers || []).forEach(function(t){ if (syms.indexOf(t) < 0) syms.push(t); });
+  syms.push('KRW=X');
+  const Q = quoteData_(syms.join(','), '6mo');
+  const fx = (Q['KRW=X'] && Q['KRW=X'].ok && Q['KRW=X'].price) || st.fx || 1400;
+  const closes = function(t){ return (Q[t] && Q[t].ok && Q[t].closes) || []; };
+  const closeOn = function(t, s){ const c = closes(t); for (let i = 0; i < c.length; i++) if (c[i].d >= s) return c[i]; return null; };
+  const sess = nextSessionET_();
+  const L = [];
+
+  // ① 어젯밤 주문 자동판정 (앱에서 확정해야 일지에 반영됨) — 판정 결과로 상태를 가정해 오늘 주문 계산
+  const T = {}; (ib.tickers || []).forEach(function(t){ T[t.t] = {avg:+t.avg || 0, round:+t.round || 1, qty:+t.qty || 0}; });
+  const P = {}; (sg.tickers || []).forEach(function(t){ const p = (sg.pos || {})[t] || {}; P[t] = {stage:+p.stage || 0, qty:+p.qty || 0, cost:+p.cost || 0, sold1:!!p.sold1, sold2:!!p.sold2}; });
+  const j1 = [];
+  const grp = {};
+  (st.ibPend || []).forEach(function(o){ const k = o.s + '|' + o.t + '|' + o.type; (grp[k] = grp[k] || []).push(o); });
+  Object.keys(grp).sort(function(a, b){ const pa = a.split('|'), pb = b.split('|'); if (pa[0] !== pb[0]) return pa[0] < pb[0] ? -1 : 1; if (pa[1] !== pb[1]) return pa[1] < pb[1] ? -1 : 1; return pa[2] === 'sell' ? -1 : 1; })
+    .forEach(function(k){
+      const items = grp[k], f = items[0], c = closeOn(f.t, f.s);
+      if (!c || f.s >= sess) return;
+      const isS = f.type === 'sell'; let fq = 0;
+      items.forEach(function(o){ if (isS ? c.c >= o.lp : c.c <= o.lp) fq += o.q; });
+      j1.push('[무한] ' + f.t + ' ' + (isS ? '매도' : '매수') + ' ' + (fq ? '체결 ' + fq + '주' : '미체결') + ' (종가 ' + f2_(c.c) + ')');
+      const t = T[f.t]; if (!t || !fq) return;
+      if (isS) { T[f.t] = {avg:0, round:1, qty:0}; }
+      else { const was = t.qty === 0 && t.avg === 0; t.avg = (t.avg * t.qty + c.c * fq) / (t.qty + fq); t.qty += fq; t.round = (was ? 1 : (+f.r || t.round)) + 1; }
+    });
+  (st.sgPend || []).slice().sort(function(a, b){ return (a.type === 'buy' ? 0 : 1) - (b.type === 'buy' ? 0 : 1) || a.stage - b.stage; })
+    .forEach(function(o){
+      const c = closeOn(o.t, o.s); if (!c || o.s >= sess) return;
+      const hit = o.type === 'buy' ? c.c <= o.limit : c.c >= o.limit, p = P[o.t];
+      j1.push('[시그마] ' + o.t + ' ' + o.label + ' ' + (hit ? '체결 ' + o.qty + '주' : '미체결') + ' (종가 ' + f2_(c.c) + ')');
+      if (!hit || !p) return;
+      if (o.type === 'buy') { p.qty += o.qty; p.cost += o.qty * c.c; p.stage = Math.max(p.stage, o.stage); }
+      else { const q = Math.min(o.qty, p.qty), avg = p.qty ? p.cost / p.qty : 0; p.qty -= q; p.cost = avg * p.qty; if (o.sub === '1차') p.sold1 = true; if (o.sub === '2차') p.sold2 = true; if (p.qty <= 0) P[o.t] = {stage:0, qty:0, cost:0, sold1:false, sold2:false}; }
+    });
+  L.push('① 어젯밤 체결 확정' + (j1.length ? ' (앱에서 [모두 확정])' : ''));
+  if (j1.length) j1.forEach(function(x){ L.push('  ' + x); }); else L.push('  확정할 주문 없음');
+
+  // ② 무한매수
+  const tc = Math.max(1, (ib.tickers || []).length), usd = (ib.seed || 0) / tc / (ib.split || 40) / fx;
+  L.push(''); L.push('② 무한매수 → ' + (st.brokerIB || '증권사'));
+  (ib.tickers || []).forEach(function(tt){
+    const t = T[tt.t], c = closes(tt.t), cur = c.length ? c[c.length - 1].c : 0;
+    if (!cur) { L.push('  ' + tt.t + ': 시세 없음'); return; }
+    const sellT = t.avg > 0 ? Math.round(t.avg * (1 + (ib.target || 10) / 100) * 100) / 100 : 0;
+    const raw = Math.round(cur * 1.12 * 100) / 100, big = sellT > 0 ? Math.round(Math.min(raw, sellT - 0.01) * 100) / 100 : raw;
+    L.push('  ' + tt.t + ' (' + t.round + '회차' + (t.avg > 0 ? ', 평단 ' + f2_(t.avg) + ' ' + t.qty + '주' : ', 첫 매수') + ')');
+    if (cur > t.avg && t.avg > 0) {
+      const hq = Math.floor(usd / 2 / cur);
+      L.push('   매수 LOC ' + f2_(t.avg) + ' × ' + hq + '주 (작은수)');
+      L.push('   매수 LOC ' + f2_(big) + ' × ' + hq + '주 (큰수)');
+    } else {
+      L.push('   매수 LOC ' + f2_(cur) + ' × ' + Math.floor(usd / cur) + '주');
+    }
+    if (t.avg > 0 && t.qty > 0) L.push('   매도 LOC ' + f2_(sellT) + ' × ' + t.qty + '주 (전량)');
+  });
+
+  // ③ 시그마
+  L.push(''); L.push('③ 시그마 → ' + (st.brokerSG || '증권사'));
+  const sn = Math.max(1, (sg.tickers || []).length), bud = (sg.seed || 0) / sn / fx;
+  (sg.tickers || []).forEach(function(tk){
+    const cfg = Object.assign({n:20, k1:2, k2:3, t2:2, t3:0}, (sg.cfg || {})[tk] || {});
+    const N = Math.max(10, Math.min(60, Math.round(+cfg.n || 20))), k1 = Math.abs(+cfg.k1 || 2), k2 = Math.max(k1, Math.abs(+cfg.k2 || 3)), t2 = Math.abs(+cfg.t2 || 2);
+    let t3 = Math.abs(+cfg.t3 || 0); if (t3 && t3 <= t2) t3 = 0;
+    const c = closes(tk).map(function(x){ return x.c; });
+    if (c.length < N + 1) { L.push('  ' + tk + ': 시세 부족'); return; }
+    const band = function(end){ const r = meanSd_(c.slice(end - N + 1, end + 1)); return {m:r.m, sd:r.sd, b1:r.m - k1 * r.sd, b2:r.m - k2 * r.sd, t2:r.m + t2 * r.sd, t3:t3 ? r.m + t3 * r.sd : 0, p1:r.m + r.sd, m1:r.m - r.sd}; };
+    const n = c.length, last = c[n - 1], prev = c[n - 2], b = band(n - 1), z = b.sd > 0 ? (last - b.m) / b.sd : 0;
+    const below = function(i){ return i - 1 >= N - 1 && c[i] < band(i - 1).b1; };
+    let was = false; for (let i = Math.max(N, n - 11); i < n - 1; i++) { if (below(i)) { was = true; break; } }
+    const pb = band(n - 2), recLine = sg.recov === '1' ? pb.m1 : pb.b1;
+    const recovered = was && last >= recLine && last > prev;
+    let walk = n >= N + 3; if (walk) { for (let j = n - 3; j < n; j++) { if (!below(j)) { walk = false; break; } } } if (walk) walk = band(n - 1).b1 < band(n - 3).b1;
+    const trendExit = prev >= pb.p1 && last < b.p1;
+    const p = P[tk] || {stage:0, qty:0, cost:0};
+    L.push('  ' + tk + ' (' + f2_(last) + ', ' + (z >= 0 ? '+' : '') + z.toFixed(2) + 'σ, ' + (p.stage ? p.stage + '단계 ' + p.qty + '주' : '대기') + ')');
+    if (walk) L.push('   🚨 밴드워크 — 추가 매수보다 손절·비중 축소 검토');
+    if (p.qty > 0 && trendExit) L.push('   📉 추세 이탈 신호 — 남은 물량 정리 검토');
+    const fk = function(k){ return (k % 1 ? k.toFixed(1) : k) + 'σ'; };
+    const b1 = floorC_(b.b1), b2 = floorC_(b.b2);
+    if (p.stage < 1 && b1 > 0.01) { const q = Math.floor(bud * (sg.w1 || 20) / 100 / b1); if (q) L.push('   매수 LOC ' + f2_(b1) + ' × ' + q + '주 (1단계 −' + fk(k1) + ')'); }
+    if (p.stage < 2 && b2 > 0.01) { const q = Math.floor(bud * (sg.w2 || 30) / 100 / b2); if (q) L.push('   매수 LOC ' + f2_(b2) + ' × ' + q + '주 (2단계 −' + fk(k2) + ')'); }
+    if (p.stage >= 1 && p.stage < 3 && recovered) { const lim = floorC_(b.m - 0.01), q = Math.floor(Math.max(0, bud - p.cost) / lim); if (q) L.push('   매수 LOC ' + f2_(lim) + ' × ' + q + '주 (3단계 회복)'); }
+    if (p.qty > 0) {
+      const tg = [];
+      if (!p.sold1) tg.push({lb:'1차 익절 ' + N + '일선', lim:ceilC_(b.m), pct:sg.sell1 || 50});
+      const s2 = p.sold1 ? Math.min(100, (sg.sell2 || 30) / Math.max(1, 100 - (sg.sell1 || 50)) * 100) : (sg.sell2 || 30);
+      if (!p.sold2) tg.push({lb:'2차 익절 +' + fk(t2), lim:ceilC_(b.t2), pct:t3 ? s2 : 100});
+      if (t3) tg.push({lb:'3차 +' + fk(t3), lim:ceilC_(b.t3), pct:100}); else if (p.sold2) tg.push({lb:'2차 익절 +' + fk(t2), lim:ceilC_(b.t2), pct:100});
+      let left = p.qty; const base = p.qty;
+      tg.forEach(function(g, ix){ const q = ix === tg.length - 1 ? left : Math.min(left, Math.max(1, Math.round(base * g.pct / 100))); if (q > 0) { L.push('   매도 LOC ' + f2_(g.lim) + ' × ' + q + '주 (' + g.lb + ')'); left -= q; } });
+    }
+  });
+  L.push(''); L.push('④ 앱에서 주문예정 저장 + 매매일지 한 줄 메모');
+  const dst = Utilities.formatDate(new Date(sess + 'T17:00:00Z'), 'America/New_York', 'z').indexOf('D') >= 0;
+  L.push('LOC 접수 마감 ' + (dst ? '04:50' : '05:50') + ' (한국시간) · 환율 ' + Math.round(fx * 10) / 10);
+  return {title: '🕘 ' + sess.slice(5).replace('-', '/') + ' 미국장 LOC 주문', body: L.join(NL)};
 }
 
 function handleAI(prompt) {
