@@ -2804,6 +2804,23 @@ function getAcctType(acct){
 let ACCT_OWNERS = {}; // { originalAcctName: 'self'|'spouse'|'child' }
 function saveAcctOwners(){ try{ localStorage.setItem('jf_acct_owners', JSON.stringify(ACCT_OWNERS)); }catch(e){} }
 function loadAcctOwners(){ try{ const s=localStorage.getItem('jf_acct_owners'); if(s) ACCT_OWNERS=JSON.parse(s); }catch(e){} }
+
+// 마스터 계좌 목록 (드롭다운 기준)
+const ALL_ACCTS = [
+  '토스증권(본인)','신한(ISA)','카카오페이증권',
+  '토스(일이)','신한(일이)ISA',
+  '토스(수빈)','토스(유빈)',
+  '토스증권(연금저축)','연금저축','IRP',
+  '연금저축(일이)','IRP(일이)',
+  '업비트','퇴직연금',
+];
+let HIDDEN_ACCTS = new Set();
+function saveHiddenAccts(){ try{ localStorage.setItem('jf_hidden_accts', JSON.stringify([...HIDDEN_ACCTS])); }catch(e){} }
+function loadHiddenAccts(){ try{ const s=localStorage.getItem('jf_hidden_accts'); if(s) HIDDEN_ACCTS=new Set(JSON.parse(s)); }catch(e){} }
+function toggleHiddenAcct(acct){
+  if(HIDDEN_ACCTS.has(acct)) HIDDEN_ACCTS.delete(acct); else HIDDEN_ACCTS.add(acct);
+  renderAcctAliasEditor();
+}
 function getAcctOwner(acct){
   if(ACCT_OWNERS[acct]) return ACCT_OWNERS[acct];
   const n=String(acct);
@@ -2826,14 +2843,22 @@ function saveAcctAliases(){ try{ localStorage.setItem('jf_acct_aliases', JSON.st
 function loadAcctAliases(){ try{ const s=localStorage.getItem('jf_acct_aliases'); if(s) ACCT_ALIASES=JSON.parse(s); }catch(e){} }
 function getAcctDisplay(acct){ return (acct && ACCT_ALIASES[acct]) || acct || ''; }
 function applyAcctAliasesToDropdown(){
+  const visible = ALL_ACCTS.filter(a=>!HIDDEN_ACCTS.has(a));
+  const toOpts = arr => arr.map(a=>`<option value="${a.replace(/"/g,'&quot;')}">${(ACCT_ALIASES[a]||a).replace(/</g,'&lt;')}</option>`).join('');
+
   const sel = document.getElementById('inv-acct');
-  if(!sel) return;
-  Array.from(sel.options).forEach(opt=>{
-    const orig = opt.getAttribute('value') || opt.value;
-    if(!orig) return;
-    opt.setAttribute('value', orig); // pin so textContent change doesn't affect .value
-    opt.textContent = ACCT_ALIASES[orig] || orig;
-  });
+  if(sel){
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">— 계좌 선택 —</option>' + toOpts(visible);
+    if(cur && visible.includes(cur)) sel.value = cur;
+  }
+
+  const hsel = document.getElementById('holdings-acct-sel');
+  if(hsel){
+    const cur = hsel.value;
+    hsel.innerHTML = '<option value="">계좌 선택</option><option value="__auto__">🔍 계좌 자동 감지</option>' + toOpts(visible);
+    if(cur === '__auto__' || visible.includes(cur)) hsel.value = cur;
+  }
 }
 function normalizeAcctStr(s){ return (s||'').replace(/\s*\(\s*/g,'(').replace(/\s*\)\s*/g,')').trim(); }
 function buildDisplayToOrigMap(){
@@ -4875,10 +4900,9 @@ function renderSettings(){
 function renderAcctAliasEditor(){
   const wrap = document.getElementById('acct-alias-wrap');
   if(!wrap) return;
-  const sel = document.getElementById('inv-acct');
-  const accts = sel
-    ? Array.from(sel.options).filter(o=>o.value).map(o=>o.value)
-    : [...new Set(DB.invest.map(r=>r.acct))].sort();
+  // DB에 있는 계좌 중 ALL_ACCTS에 없는 것도 포함
+  const dbAccts = [...new Set(DB.invest.map(r=>r.acct))].filter(a=>a&&!ALL_ACCTS.includes(a));
+  const accts = [...ALL_ACCTS, ...dbAccts];
   if(!accts.length){ wrap.innerHTML='<div style="color:var(--sub)">계좌 없음</div>'; return; }
   const typeOpts = [
     {v:'general',l:'일반계좌'},
@@ -4891,27 +4915,37 @@ function renderAcctAliasEditor(){
     {v:'spouse',l:'일이(배우자)'},
     {v:'child',l:'자녀'},
   ];
-  wrap.innerHTML = accts.map(acct=>`
-    <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap">
-      <span style="font-size:11px;color:var(--sub);min-width:90px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${acct}">${acct}</span>
+  wrap.innerHTML = accts.map(acct=>{
+    const hidden = HIDDEN_ACCTS.has(acct);
+    const q = acct.replace(/"/g,'&quot;');
+    return `
+    <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap;opacity:${hidden?'0.45':'1'}">
+      <span style="font-size:11px;color:var(--sub);min-width:90px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${q}">${acct}</span>
       <span style="color:var(--gray-300);font-size:10px">→</span>
-      <input type="text" value="${(ACCT_ALIASES[acct]||'').replace(/"/g,'&quot;')}" placeholder="${acct.replace(/"/g,'&quot;')}"
-        data-orig="${acct.replace(/"/g,'&quot;')}"
+      <input type="text" value="${(ACCT_ALIASES[acct]||'').replace(/"/g,'&quot;')}" placeholder="${q}"
+        data-orig="${q}"
         style="flex:1;min-width:80px;padding:5px 8px;border:1px solid var(--gray-200);border-radius:7px;font-size:11px;background:var(--card);color:var(--text)"
         oninput="if(this.value.trim()) ACCT_ALIASES[this.dataset.orig]=this.value.trim(); else delete ACCT_ALIASES[this.dataset.orig]">
-      <select data-orig="${acct.replace(/"/g,'&quot;')}"
+      <select data-orig="${q}"
         style="padding:5px 6px;border:1px solid var(--gray-200);border-radius:7px;font-size:11px;background:var(--card);color:var(--text);flex-shrink:0"
         onchange="ACCT_TYPES[this.dataset.orig]=this.value">
         ${typeOpts.map(t=>`<option value="${t.v}" ${getAcctType(acct)===t.v?'selected':''}>${t.l}</option>`).join('')}
       </select>
-      <select data-orig="${acct.replace(/"/g,'&quot;')}"
+      <select data-orig="${q}"
         style="padding:5px 6px;border:1px solid var(--gray-200);border-radius:7px;font-size:11px;background:var(--card);color:var(--text);flex-shrink:0"
         onchange="ACCT_OWNERS[this.dataset.orig]=this.value">
         ${ownerOpts.map(o=>`<option value="${o.v}" ${getAcctOwner(acct)===o.v?'selected':''}>${o.l}</option>`).join('')}
       </select>
-    </div>
-  `).join('')+
-  `<button onclick="saveAcctAliases();saveAcctTypes();saveAcctOwners();applyAcctAliasesToDropdown();renderAll();showToast('✅ 계좌 설정 저장 완료','success')"
+      <button onclick="toggleHiddenAcct('${q}')"
+        title="${hidden?'숨김 해제':'입력 드롭다운에서 숨기기'}"
+        style="border:none;padding:5px 8px;border-radius:7px;font-size:13px;cursor:pointer;flex-shrink:0;
+          background:${hidden?'#FFF0F1':'var(--gray-100)'};color:${hidden?'var(--red)':'var(--gray-500)'}">
+        ${hidden?'🚫':'👁'}
+      </button>
+    </div>`;
+  }).join('')+
+  `<div style="font-size:11px;color:var(--sub);margin-bottom:8px">👁 표시 · 🚫 숨김 — 숨긴 계좌는 입력 드롭다운에서 제외됩니다. 기존 데이터는 그대로 유지됩니다.</div>
+  <button onclick="saveAcctAliases();saveAcctTypes();saveAcctOwners();saveHiddenAccts();applyAcctAliasesToDropdown();renderAll();showToast('✅ 계좌 설정 저장 완료','success')"
     style="width:100%;padding:8px;border:none;border-radius:8px;background:var(--primary);color:#fff;font-size:13px;font-weight:700;cursor:pointer;margin-top:4px">
     💾 저장
   </button>`;
@@ -6715,6 +6749,7 @@ async function init(){
   loadAcctAliases();
   loadAcctTypes();
   loadAcctOwners();
+  loadHiddenAccts();
   loadCache();
 
   // 캐시 없으면 초기 투자 데이터 로드
