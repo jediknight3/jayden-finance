@@ -215,6 +215,9 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .chk input{width:18px;height:18px;accent-color:var(--green);}
 .st-ok{color:var(--green);font-size:11px;font-weight:600;}
 .st-no{color:var(--orange);font-size:11px;font-weight:600;}
+.brk-sel{background:var(--sf2);border:1px solid var(--bd);border-radius:8px;color:var(--txt);padding:4px 8px;font-size:12px;font-weight:600;max-width:100%;}
+.step-t .brk-sel{margin:2px 0 0 2px;}
+.fl .brk-sel{width:100%;padding:7px 10px;}
 </style>
 </head>
 <body>
@@ -1445,6 +1448,23 @@ var MK={
 function brokerIB(){return (S.brokerIB||'카카오페이증권').trim();}
 function brokerSG(){return (S.brokerSG||'신한투자증권').trim();}
 function brokerOf(kind,mkt){return mkt==='kr'?((kind==='ib'?S.brokerKrIB:S.brokerKrSG)||'국내 증권사').trim():(kind==='ib'?brokerIB():brokerSG());}
+var BROKERS=['토스증권','카카오페이증권','신한투자증권','키움증권','미래에셋증권','한국투자증권','NH투자증권','삼성증권','KB증권'];
+var BRK_KEY={ib:{us:'brokerIB',kr:'brokerKrIB'},sg:{us:'brokerSG',kr:'brokerKrSG'}};
+// 증권사 선택 드롭다운 — 할 일 단계 제목과 도구 카드에서 바로 변경, 메일에도 반영
+function brokerSel(kind,mkt){
+  var key=BRK_KEY[kind][mkt],cur=(S[key]||'').trim();
+  if(!cur&&mkt==='us')cur=kind==='ib'?brokerIB():brokerSG();
+  var list=BROKERS.slice();if(cur&&list.indexOf(cur)<0)list.unshift(cur);
+  return '<select class="brk-sel" onclick="event.stopPropagation()" onchange="setBroker(\''+kind+'\',\''+mkt+'\',this)">'
+    +(cur?'':'<option value="" selected>증권사 선택 ▾</option>')
+    +list.map(function(b){return '<option'+(b===cur?' selected':'')+'>'+esc(b)+'</option>';}).join('')
+    +'<option value="__custom">✏️ 직접 입력…</option></select>';
+}
+function setBroker(kind,mkt,el){
+  var v=el.value;
+  if(v==='__custom'){v=(prompt('증권사 이름을 입력하세요')||'').trim();if(!v){renderTodo();return;}}
+  S[BRK_KEY[kind][mkt]]=v;saveS();renderTodo();
+}
 function getTodo(){try{return JSON.parse(localStorage.getItem('ms_todo')||'{}');}catch(e){return{};}}
 function setTodo(day,key,val){
   var t=getTodo();if(!t[day])t[day]={};t[day][key]=val;
@@ -1528,7 +1548,7 @@ function mktSection(mkt,open){
   if(ibT.length){
     var plan=ibPlan().filter(function(P){return P.kr===kr;}),anyIB=false;
     h+='<div class="step'+(d2?' done':'')+'"><div class="step-hd"><div class="step-no">'+(d2?'✓':'2')+'</div>'
-      +'<div class="step-t">무한매수 주문 → '+esc(brokerOf('ib',mkt))+'<small>아래 주문을 '+M.how+'로 넣고 앱에 저장</small></div></div><div class="step-bd">'+warn1;
+      +'<div class="step-t">무한매수 주문 → '+brokerSel('ib',mkt)+'<small>아래 주문을 '+M.how+'로 넣고 앱에 저장</small></div></div><div class="step-bd">'+warn1;
     plan.forEach(function(P){
       h+='<div class="od-tk">'+esc(tkName(P.ticker))+' <span style="color:var(--dim);font-weight:400;font-size:10px;">'+P.round+'회차'+(P.avg>0?' · 평단 '+pxF(P.ticker,P.avg)+' · '+P.qty+'주':' · 첫 매수')+'</span></div>';
       if(P.cur<=0){h+='<div class="st-no">시세 없음 — 📊무한 탭에서 종가를 입력하세요</div>';return;}
@@ -1549,7 +1569,7 @@ function mktSection(mkt,open){
   if(sgT.length){
     var anySG=false;
     h+='<div class="step'+(d3?' done':'')+'"><div class="step-hd"><div class="step-no">'+(d3?'✓':'3')+'</div>'
-      +'<div class="step-t">시그마 주문 → '+esc(brokerOf('sg',mkt))+'<small>밴드 가격은 매일 바뀌니 매일 새로 확인해서 주문</small></div></div><div class="step-bd">'+warn1;
+      +'<div class="step-t">시그마 주문 → '+brokerSel('sg',mkt)+'<small>밴드 가격은 매일 바뀌니 매일 새로 확인해서 주문</small></div></div><div class="step-bd">'+warn1;
     sgT.forEach(function(tk){
       var A=sgAnalyze(tk),p=sgPos(tk);
       if(A.err){h+='<div class="od-tk">'+esc(tkName(tk))+'</div><div class="st-no">'+esc(A.err)+'</div>';return;}
@@ -1600,12 +1620,12 @@ function renderTodo(){
     +'<button class="btn btn-gray btn-sm" onclick="todoGcal(\'us\')">⏰ 21시 캘린더 알림</button>'
     +(mktHas('kr')?'<button class="btn btn-gray btn-sm" onclick="todoGcal(\'kr\')">⏰ 15:10 캘린더 알림</button>':'')
     +'<button class="btn btn-gray btn-sm" onclick="fetchQuotes(true)">🔄 시세 새로고침</button></div>'
-    +'<div class="fl-l" style="margin-top:12px;">증권사 이름 (화면 표시용)</div>'
+    +'<div class="fl-l" style="margin-top:12px;">증권사 (바꾸면 메일에도 반영)</div>'
     +'<div class="g2" style="margin-top:4px;">'
-    +'<div class="fl"><div class="fl-l">🇺🇸 무한매수</div><input type="text" id="brkIB" value="'+esc(brokerIB())+'" onchange="todoBroker()"></div>'
-    +'<div class="fl"><div class="fl-l">🇺🇸 시그마</div><input type="text" id="brkSG" value="'+esc(brokerSG())+'" onchange="todoBroker()"></div>'
-    +'<div class="fl"><div class="fl-l">🇰🇷 무한매수</div><input type="text" id="brkKrIB" value="'+esc(S.brokerKrIB||'')+'" placeholder="국내 증권사" onchange="todoBroker()"></div>'
-    +'<div class="fl"><div class="fl-l">🇰🇷 시그마</div><input type="text" id="brkKrSG" value="'+esc(S.brokerKrSG||'')+'" placeholder="국내 증권사" onchange="todoBroker()"></div>'
+    +'<div class="fl"><div class="fl-l">🇰🇷 무한매수</div>'+brokerSel('ib','kr')+'</div>'
+    +'<div class="fl"><div class="fl-l">🇰🇷 시그마</div>'+brokerSel('sg','kr')+'</div>'
+    +'<div class="fl"><div class="fl-l">🇺🇸 무한매수</div>'+brokerSel('ib','us')+'</div>'
+    +'<div class="fl"><div class="fl-l">🇺🇸 시그마</div>'+brokerSel('sg','us')+'</div>'
     +'</div></div>';
   el.innerHTML=h;
 }
@@ -1685,13 +1705,6 @@ function todoSaveMemo(){
   var t=getTodo();if(!t[today])t[today]={};t[today].memoText=v;localStorage.setItem('ms_todo',JSON.stringify(t));
   setTodo(today,'memo',!!v);
   if(n)renderLog();
-}
-function todoBroker(){
-  S.brokerIB=document.getElementById('brkIB').value.trim();
-  S.brokerSG=document.getElementById('brkSG').value.trim();
-  S.brokerKrIB=document.getElementById('brkKrIB').value.trim();
-  S.brokerKrSG=document.getElementById('brkKrSG').value.trim();
-  saveS();renderTodo();
 }
 function todoConfirmAll(mkt){
   var T=todoState(mkt),n=T.ibReady.length+T.sgReady.length;
