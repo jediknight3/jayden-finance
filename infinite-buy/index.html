@@ -492,9 +492,9 @@ function loadS(){
   if(!S.tickers)S.tickers={};
   try{var q=localStorage.getItem('ib_quotes');if(q)Q=JSON.parse(q);}catch(e){}
 }
-function saveS(){localStorage.setItem('ms_s',JSON.stringify(S));queueSync();}
+function saveS(){localStorage.setItem('ms_s',JSON.stringify(S));queueSync();cloudQueue();}
 function getLogs(){try{return JSON.parse(localStorage.getItem('ms_log')||'[]');}catch(e){return[];}}
-function saveLogs(l){localStorage.setItem('ms_log',JSON.stringify(l));queueSync();}
+function saveLogs(l){localStorage.setItem('ms_log',JSON.stringify(l));queueSync();cloudQueue();}
 function mktTks(kr){return getTickers().filter(function(t){return !isPlaceholder(t)&&isKR(t)===kr;});}
 // 원금: 미국 종목은 '미국 원금', 국내 종목은 '국내 원금'을 종목 수로 나눔
 function seedPT(tk){var kr=isKR(tk);return (kr?(+S.krSeed||0):S.totalSeed)/Math.max(1,mktTks(kr).length);}
@@ -565,7 +565,7 @@ async function fetchQuotes(manual){
 }
 function applyFx(q){
   if(!q||!q.ok||!q.price)return;
-  S.fx=Math.round(q.price*10)/10;saveS();
+  S.fx=Math.round(q.price*10)/10;localStorage.setItem('ms_s',JSON.stringify(S));queueSync();
   document.getElementById('fxRate').value=S.fx;
   document.getElementById('fxLbl').textContent='환율 ₩/$ (실시간)';
 }
@@ -575,7 +575,7 @@ async function fxFallback(){
     var r=await fetch('https://api.frankfurter.app/latest?from=USD&to=KRW');
     var j=await r.json();
     if(j&&j.rates&&j.rates.KRW){
-      S.fx=Math.round(j.rates.KRW*10)/10;saveS();
+      S.fx=Math.round(j.rates.KRW*10)/10;localStorage.setItem('ms_s',JSON.stringify(S));queueSync();
       document.getElementById('fxRate').value=S.fx;
       document.getElementById('fxLbl').textContent='환율 ₩/$ ('+mmdd(j.date)+' 고시)';
     }
@@ -616,12 +616,13 @@ window.addEventListener('load',function(){
   if(Q.at)setLive('',liveSummary()+' (저장됨)');
   updHdTickers();
   renderTkS();renderToday();renderLog();renderSum();updBadge();renderTodo();
-  fetchQuotes(false);
+  fetchQuotes(false);cloudPull();
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
 });
 // 앱을 다시 열면(백그라운드 → 화면) 5분 지난 시세는 새로 받기
 document.addEventListener('visibilitychange',function(){
   if(document.visibilityState==='visible'&&Date.now()-(Q.at||0)>5*60*1000)fetchQuotes(false);
+  if(document.visibilityState==='visible')cloudPull();
 });
 
 function onFxChange(){
@@ -1158,7 +1159,7 @@ var SG={seed:10000000,krSeed:10000000,tickers:['SOXL','RAM'],w1:20,w2:30,sell1:5
 function sgCfg(tk){var c=Object.assign({},SG_DEF,(SG.cfg||{})[tk]||{});c.n=Math.max(10,Math.min(60,Math.round(+c.n||20)));c.k1=Math.abs(+c.k1||2);c.k2=Math.max(c.k1,Math.abs(+c.k2||3));c.t2=Math.abs(+c.t2||2);c.t3=Math.abs(+c.t3||0);if(c.t3&&c.t3<=c.t2)c.t3=0;return c;}
 function fk(k){return (k>0?'+':k<0?'−':'')+(Math.abs(k)%1?Math.abs(k).toFixed(1):Math.abs(k))+'σ';}
 function loadSG(){try{var d=localStorage.getItem('ms_sigma');if(d)SG=Object.assign({},SG,JSON.parse(d));}catch(e){}if(!SG.pos)SG.pos={};if(!SG.pending)SG.pending=[];if(!SG.cfg)SG.cfg={};if(SG.sell2==null)SG.sell2=30;if(!SG.recov)SG.recov='k1';if(SG.lazy2==null)SG.lazy2=true;}
-function saveSG(){localStorage.setItem('ms_sigma',JSON.stringify(SG));queueSync();}
+function saveSG(){localStorage.setItem('ms_sigma',JSON.stringify(SG));queueSync();cloudQueue();}
 function sgTickers(){return (SG.tickers||[]).map(normTk).filter(String);}
 function sgPos(tk){if(!SG.pos[tk])SG.pos[tk]={stage:0,qty:0,cost:0,sold1:false,sold2:false};return SG.pos[tk];}
 function sgW3(){return Math.max(0,100-(+SG.w1||0)-(+SG.w2||0));}
@@ -1470,7 +1471,7 @@ function setTodo(day,key,val){
   var t=getTodo();if(!t[day])t[day]={};t[day][key]=val;
   // 2주 지난 체크 기록은 정리
   Object.keys(t).forEach(function(k){if(k<addDays(day,-14))delete t[k];});
-  localStorage.setItem('ms_todo',JSON.stringify(t));renderTodo();
+  localStorage.setItem('ms_todo',JSON.stringify(t));cloudQueue();renderTodo();
 }
 function etIsDST(iso){
   var n=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',timeZoneName:'short'}).formatToParts(new Date(iso+'T17:00:00Z'))
@@ -1613,7 +1614,7 @@ function renderTodo(){
     +'<button class="btn btn-blue btn-sm" onclick="todoSaveMemo()">'+(d4?'✏️ 메모 수정':'✅ 메모 저장')+'</button></div>'
     +'</div></div>';
 
-  h+=notifyHtml();
+  h+=notifyHtml()+syncHtml();
   h+='<div class="card" style="margin-bottom:12px;"><div class="sec-t">🧰 도구</div>'
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;">'
     +'<button class="btn btn-gray btn-sm" onclick="todoCopy()">📋 주문 복사</button>'
@@ -1640,6 +1641,82 @@ function notifyState(){
     sg:{seed:SG.seed,krSeed:+SG.krSeed||0,tickers:sgTickers(),w1:SG.w1,w2:SG.w2,sell1:SG.sell1,sell2:SG.sell2,recov:SG.recov,lazy2:!!SG.lazy2,cfg:SG.cfg,pos:SG.pos},
     sgPend:SG.pending.map(function(o){return{t:o.ticker,s:o.session,stage:o.stage,type:o.type,sub:o.sub||'',label:o.label,limit:o.limit,qty:o.qty};})};
 }
+// ── 기기 간 동기화: 매매 데이터(설정·일지·시그마·할 일)를 GAS(구글 시트)에 올려 두고 기기마다 받아옴 ──
+// 열 때·화면으로 돌아올 때 받아오고, 저장할 때마다 2초 뒤 올림. 두 기기에서 동시에 바꾸면 어느 쪽을 남길지 물어봄
+var SYNC_KEYS=['ms_s','ms_log','ms_sigma','ms_todo'],_cloudT=null,_cloudBusy=false;
+function syncMeta(){try{return JSON.parse(localStorage.getItem('ib_sync')||'{}');}catch(e){return{};}}
+function setSyncMeta(m){localStorage.setItem('ib_sync',JSON.stringify(m));}
+function syncOn(){return !!syncMeta().on&&!!gasUrl();}
+function syncPack(){var d={};SYNC_KEYS.forEach(function(k){var v=localStorage.getItem(k);if(v!=null)d[k]=v;});return d;}
+// 비교용 지문: 환율(fx)·알림 동기화 시각처럼 기기마다 저절로 바뀌는 값은 빼고 계산
+function syncSig(d){
+  var x={};SYNC_KEYS.forEach(function(k){x[k]=d[k]||'';});
+  try{var s=JSON.parse(x.ms_s||'{}');delete s.fx;delete s.notifySync;delete s.notifyTrig;x.ms_s=JSON.stringify(s);}catch(e){}
+  var str=JSON.stringify(x),h=5381;for(var i=0;i<str.length;i++)h=((h<<5)+h+str.charCodeAt(i))|0;
+  return str.length+':'+h;
+}
+function syncApply(data,rev){
+  SYNC_KEYS.forEach(function(k){if(data&&data[k]!=null)localStorage.setItem(k,data[k]);});
+  var m=syncMeta();m.rev=rev;m.dirty=false;m.at=Date.now();m.err='';m.sig=syncSig(syncPack());setSyncMeta(m);
+  location.reload();
+}
+function fmtDT(ts){var d=new Date(ts);return (d.getMonth()+1)+'/'+d.getDate()+' '+d.getHours()+':'+String(d.getMinutes()).padStart(2,'0');}
+function cloudQueue(){if(!syncOn())return;var m=syncMeta();if(!m.dirty&&m.sig&&m.sig===syncSig(syncPack()))return;m.dirty=true;setSyncMeta(m);clearTimeout(_cloudT);_cloudT=setTimeout(function(){cloudPush(false);},2000);}
+async function cloudPush(force){
+  if(!syncOn())return;
+  if(_cloudBusy){clearTimeout(_cloudT);_cloudT=setTimeout(function(){cloudPush(force);},1500);return;}
+  _cloudBusy=true;var conflict=null;
+  try{
+    var pk=syncPack(),m0=syncMeta();
+    if(!force&&m0.sig&&m0.sig===syncSig(pk)){m0.dirty=false;setSyncMeta(m0);_cloudBusy=false;renderSyncCard();return;}
+    var j=await gasPost({action:'ibPush',base:m0.rev||0,force:!!force,data:pk});
+    if(j.conflict)conflict=j;
+    else{var m=syncMeta();m.rev=j.rev;m.dirty=false;m.at=Date.now();m.err='';m.sig=syncSig(pk);setSyncMeta(m);}
+  }catch(e){var m2=syncMeta();m2.err=e.message;setSyncMeta(m2);}
+  _cloudBusy=false;
+  if(conflict)cloudConflict(conflict);else renderSyncCard();
+}
+function cloudConflict(j){
+  var m=syncMeta();if(m.sig&&m.sig===syncSig(syncPack())){syncApply(j.data,j.rev);return;}
+  if(confirm('☁️ 다른 기기('+fmtDT(j.rev)+')에서 바뀐 내용이 있는데, 이 기기에서도 바뀐 내용이 있습니다.\n\n[확인] 다른 기기 내용 가져오기 (이 기기에서 바꾼 내용은 사라짐)\n[취소] 이 기기 내용으로 덮어쓰기'))syncApply(j.data,j.rev);
+  else cloudPush(true);
+}
+async function cloudPull(){
+  if(!syncOn()||_cloudBusy)return;
+  try{
+    var j=await gasPost({action:'ibPull'}),m=syncMeta();
+    if(!j.rev||!j.data){cloudPush(true);return;}
+    if(j.rev===m.rev){m.at=Date.now();m.err='';setSyncMeta(m);if(m.dirty)cloudPush(false);else renderSyncCard();return;}
+    if(m.dirty&&!(m.sig&&m.sig===syncSig(syncPack()))){cloudConflict(j);return;}
+    syncApply(j.data,j.rev);
+  }catch(e){var m2=syncMeta();m2.err=e.message;setSyncMeta(m2);renderSyncCard();}
+}
+async function cloudEnable(){
+  if(!gasUrl()){alert('먼저 ⚙️ 설정 탭에 GAS URL을 넣어주세요.');return;}
+  try{
+    var j=await gasPost({action:'ibPull'}),m=syncMeta();m.on=true;
+    if(!j.rev||!j.data){m.rev=0;setSyncMeta(m);await cloudPush(true);alert('☁️ 동기화를 켰습니다.\n이 기기의 내용을 올렸습니다. 다른 기기에서도 [동기화 켜기]를 누르면 이 내용을 받아갑니다.');return;}
+    setSyncMeta(m);
+    if(confirm('☁️ 이미 올라간 데이터가 있습니다 ('+fmtDT(j.rev)+' 저장).\n\n[확인] 올라간 데이터를 이 기기로 가져오기 (추천)\n[취소] 이 기기 데이터로 덮어쓰기'))syncApply(j.data,j.rev);
+    else{m.rev=j.rev;setSyncMeta(m);await cloudPush(true);alert('☁️ 이 기기 내용으로 덮어썼습니다. 다른 기기는 앱을 다시 열면 이 내용으로 바뀝니다.');}
+  }catch(e){alert('❌ 동기화를 켜지 못했습니다.\n'+(/알 수 없는 action|Unexpected token/.test(e.message)?'Apps Script를 최신 코드로 바꾸고 새 버전으로 배포해주세요.':e.message));}
+}
+function cloudDisable(){if(!confirm('이 기기의 동기화를 끌까요? (데이터는 지워지지 않습니다)'))return;var m=syncMeta();m.on=false;setSyncMeta(m);renderSyncCard();}
+function syncHtml(){
+  var m=syncMeta(),on=syncOn();
+  var st=!on?'<span class="st-no">꺼짐 — 기기마다 따로 저장됩니다</span>'
+    :m.err?'<span class="st-no">⚠️ '+esc(m.err)+'</span>'
+    :m.dirty?'<span class="st-no">올리는 중…</span>'
+    :'<span class="st-ok">✅ 켜짐'+(m.at?' · 마지막 동기화 '+fmtDT(m.at):'')+'</span>';
+  return '<div class="card" id="syncCard" style="margin-bottom:12px;"><div class="sec-t">☁️ 기기 간 동기화 (휴대폰 ↔ 아이패드)</div>'
+    +'<div style="font-size:12px;margin-bottom:8px;">'+st+'</div>'
+    +'<div class="help" style="margin-bottom:10px;">설정·매매일지·시그마 보유·할 일 체크를 구글 시트에 저장해 두고, 앱을 열 때마다 받아옵니다. 기기마다 한 번씩 켜주세요.</div>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;">'
+    +(on?'<button class="btn btn-gray btn-sm" onclick="cloudPull()">🔄 지금 동기화</button><button class="btn btn-gray btn-sm" onclick="cloudDisable()">끄기</button>'
+       :'<button class="btn btn-blue btn-sm" onclick="cloudEnable()">☁️ 동기화 켜기</button>')
+    +'</div></div>';
+}
+function renderSyncCard(){var e=document.getElementById('syncCard');if(e)e.outerHTML=syncHtml();}
 async function gasPost(body){
   var url=gasUrl();if(!url)throw new Error('GAS URL이 없습니다 (설정 탭)');
   var r=await fetch(url,{method:'POST',body:JSON.stringify(body)});
