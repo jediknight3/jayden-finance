@@ -2385,12 +2385,47 @@ function doPost(e) {
       PropertiesService.getScriptProperties().setProperty('IB_STATE', s);
       return resp({ok:true, at:Date.now(), trigger: ScriptApp.getProjectTriggers().some(function(t){ return t.getHandlerFunction() === 'ibNotify'; })});
     }
+    if (body.action === 'ibPull') { const r = ibRead_(true); return resp({ok:true, rev:r.rev, data:r.data}); }
+    if (body.action === 'ibPush') {
+      const lock = LockService.getScriptLock(); lock.waitLock(15000);
+      try {
+        const cur = ibRead_(false);
+        if (!body.force && cur.rev && cur.rev !== body.base) { const full = ibRead_(true); return resp({ok:true, conflict:true, rev:full.rev, data:full.data}); }
+        return resp({ok:true, rev:ibWrite_(body.data || {})});
+      } finally { lock.releaseLock(); }
+    }
     if (body.action === 'ibNotifyTest') {
       const r = ibNotify_('us', true) + ' / 국내: ' + ibNotify_('kr', true);
       return resp({ok:true, sent:r});
     }
     return resp({ok:false, error:'알 수 없는 action'});
   } catch(err) { return resp({ ok:false, error:err.message }); }
+}
+
+// ══ 무한매수 앱: 기기 간 동기화 저장소 (숨김 시트 _ib_sync: A1=버전, B1=조각 수, A2~=JSON 조각) ══
+function ibStore_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName('_ib_sync');
+  if (!sh) { sh = ss.insertSheet('_ib_sync'); sh.hideSheet(); }
+  return sh;
+}
+function ibRead_(withData) {
+  const sh = ibStore_(), head = sh.getRange(1, 1, 1, 2).getValues()[0];
+  const rev = Number(head[0]) || 0, n = Number(head[1]) || 0;
+  if (!rev || !n) return {rev:0, data:null};
+  if (!withData) return {rev:rev, data:null};
+  const vals = sh.getRange(2, 1, n, 1).getValues();
+  return {rev:rev, data:JSON.parse(vals.map(function(r){ return String(r[0]).slice(1); }).join(''))};
+}
+function ibWrite_(data) {
+  const sh = ibStore_(), s = JSON.stringify(data), parts = [];
+  for (let i = 0; i < s.length; i += 40000) parts.push(['x' + s.slice(i, i + 40000)]);
+  const last = sh.getLastRow();
+  if (last >= 2) sh.getRange(2, 1, last - 1, 1).clearContent();
+  if (parts.length) sh.getRange(2, 1, parts.length, 1).setValues(parts);
+  const rev = Date.now();
+  sh.getRange(1, 1, 1, 2).setValues([[rev, parts.length]]);
+  return rev;
 }
 
 function setupNotify() {
