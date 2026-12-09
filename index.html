@@ -2452,10 +2452,37 @@ function ibNotify_(mkt, force) {
   const msg = ibBuildMessage_(st, mkt);
   if (!msg) return '해당 시장 종목 없음';
   if (st.email === false) return '메일 알림이 꺼져 있습니다 (앱에서 켜주세요)';
-  // 받는 주소에 +ib 를 붙여 보냄 (예: me+ib@gmail.com — 같은 메일함으로 옴). Gmail 필터로 '무한매수' 라벨에 모으기 쉽게
-  const me = Session.getEffectiveUser().getEmail(), to = me.replace('@', '+ib@');
+  // 받는 주소에 +ib 를 붙여 보냄 (예: me+ib@gmail.com — 같은 메일함으로 옴) → 아래 ibMailTidy_ 가 라벨·정리
+  const to = ibMailTo_();
   MailApp.sendEmail(to, '[무한매수] ' + msg.title, msg.body + NL_() + NL_() + '👉 앱 열기: ' + (st.app || '') + '#todo', {name: '무한매수 알림'});
-  return 'email ok';
+  return 'email ok' + ibMailTidy_(true);
+}
+
+// ══ 알림 메일 자동 정리: '무한매수' 라벨 붙이기(받은편지함에도 남김) + 7일 지난 알림 메일 휴지통 ══
+// Gmail 권한(https://mail.google.com/)이 필요 — 권한이 없으면 메일 발송은 그대로 되고 정리만 건너뜀
+const IB_LABEL_ = '무한매수', IB_KEEP_DAYS_ = 7;
+function ibMailTo_() { return Session.getEffectiveUser().getEmail().replace('@', '+ib@'); }
+function ibMailTidy_(justSent) {
+  try {
+    const label = GmailApp.getUserLabelByName(IB_LABEL_) || GmailApp.createLabel(IB_LABEL_);
+    if (justSent) Utilities.sleep(4000);  // 방금 보낸 메일이 검색에 잡힐 때까지 잠깐 대기
+    const q = 'to:' + ibMailTo_() + ' newer_than:7d -label:' + IB_LABEL_;
+    const fresh = GmailApp.search(q, 0, 100);
+    if (fresh.length) label.addToThreads(fresh);
+    let old = 0, batch;
+    do {
+      batch = GmailApp.search('label:' + IB_LABEL_ + ' older_than:' + IB_KEEP_DAYS_ + 'd', 0, 100);
+      if (batch.length) { GmailApp.moveThreadsToTrash(batch); old += batch.length; }
+    } while (batch.length === 100);
+    return ' / 라벨 ' + fresh.length + '건, 정리 ' + old + '건';
+  } catch (err) {
+    return ' / 메일 정리 건너뜀 (Gmail 권한 필요: ' + err.message + ')';
+  }
+}
+// 처음 한 번 편집기에서 실행 → Gmail 권한 허용 + 기존 알림 메일 라벨·정리
+function setupMailLabel() {
+  Logger.log('받는 주소: ' + ibMailTo_());
+  Logger.log('결과' + ibMailTidy_(false));
 }
 
 const KR_NAME_ = {'122630.KS':'KODEX 레버리지', '494310.KS':'KODEX 반도체레버리지'};
