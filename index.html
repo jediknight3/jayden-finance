@@ -2452,7 +2452,9 @@ function ibNotify_(mkt, force) {
   const msg = ibBuildMessage_(st, mkt);
   if (!msg) return '해당 시장 종목 없음';
   if (st.email === false) return '메일 알림이 꺼져 있습니다 (앱에서 켜주세요)';
-  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), msg.title, msg.body + NL_() + NL_() + '👉 앱 열기: ' + (st.app || '') + '#todo');
+  // 받는 주소에 +ib 를 붙여 보냄 (예: me+ib@gmail.com — 같은 메일함으로 옴). Gmail 필터로 '무한매수' 라벨에 모으기 쉽게
+  const me = Session.getEffectiveUser().getEmail(), to = me.replace('@', '+ib@');
+  MailApp.sendEmail(to, '[무한매수] ' + msg.title, msg.body + NL_() + NL_() + '👉 앱 열기: ' + (st.app || '') + '#todo', {name: '무한매수 알림'});
   return 'email ok';
 }
 
