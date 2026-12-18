@@ -2185,6 +2185,7 @@ body {
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn btn-ghost btn-sm" onclick="forceUploadInvInit()">📤 투자 초기데이터 올리기</button>
           <button class="btn btn-ghost btn-sm" onclick="exportAllCSV()">📥 전체 CSV 내보내기</button>
+          <button class="btn btn-ghost btn-sm" onclick="mergeAcctData('나무증권(본인)','NH나무증권')">🔀 나무증권 계좌 합치기</button>
           <button class="btn btn-danger btn-sm" onclick="clearCacheAndReload()" style="background:#FFF0F1;color:var(--red)">🗑 캐시 초기화 & 새로고침</button>
         </div>
       </div>
@@ -2981,6 +2982,34 @@ async function repairInvestAcctNames(){
   }
   if(statusEl) statusEl.textContent=`✅ ${done}/${toFix.length}건 서버 반영 완료`;
   showToast(`✅ 계좌명 정규화 ${done}건 완료`,'success');
+}
+
+async function mergeAcctData(fromAcct, toAcct){
+  const fromRecs = DB.invest.filter(r => r.acct === fromAcct);
+  if(!fromRecs.length){ showToast('합칠 데이터 없음 — '+fromAcct,'warn'); return; }
+  if(!confirm(`"${fromAcct}" 데이터 ${fromRecs.length}건을 "${toAcct}"으로 합치겠습니까?\n중복된 월은 "${toAcct}" 데이터가 유지됩니다.`)) return;
+  const toMove = [];
+  let skipped = 0;
+  for(const r of fromRecs){
+    const collision = DB.invest.find(x => x.acct===toAcct && x.month===r.month);
+    if(collision){ skipped++; continue; }
+    toMove.push({month: r.month, rec: r});
+  }
+  // rename locally
+  toMove.forEach(({rec}) => { rec.acct = toAcct; });
+  saveCache();
+  if(!GAS_URL){
+    renderAll();
+    showToast(`✅ 로컬 ${toMove.length}건 이전, ${skipped}건 스킵 (서버 URL 없음)`,'success');
+    return;
+  }
+  let done = 0;
+  for(const {month, rec} of toMove){
+    try{ await gasReq({sheet:'invest', action:'delete', id: fromAcct+'|'+month}); }catch(e){}
+    try{ await gasReq({sheet:'invest', action:'upsert', data:rec}); done++; }catch(e){}
+  }
+  renderAll();
+  showToast(`✅ ${toMove.length}건 이전, ${skipped}건 스킵 (서버 ${done}건 반영)`,'success');
 }
 
 // ── API ─────────────────────────────────────────────────
